@@ -159,7 +159,9 @@ class ApplicationFormResponsePage extends Component {
       .then(res => {
         if (!res.error) {
           this.setState(prev => ({
-            reviewers: prev.reviewers.filter(r => r.reviewer_user_id !== prev.reviewerToRemove),
+            reviewers: prev.reviewers.filter(r => !(
+              r.reviewer_user_id === prev.reviewerToRemove && !r.is_submitted && r.is_current_version !== false
+            )),
             confirmRemoveReviewerVisible: false,
             reviewerToRemove: null
           }));
@@ -309,15 +311,18 @@ class ApplicationFormResponsePage extends Component {
           )}
           {reviewers.map(r => {
             const answers = r.answers || [];
-            const isExpanded = this.state.expandedReviewer === r.reviewer_user_id;
+            // With review rounds, one reviewer can have a review per version.
+            const rowKey = r.review_response_id || r.reviewer_user_id;
+            const isHistory = r.is_current_version === false;
+            const isExpanded = this.state.expandedReviewer === rowKey;
             const statusLabel = r.is_submitted ? t('Completed') : r.status === 'in_progress' ? t('In progress') : t('Not Started');
             return (
-              <div key={r.reviewer_user_id} className="text-sm border border-border/60 rounded-lg">
+              <div key={rowKey} className={`text-sm border border-border/60 rounded-lg ${isHistory ? 'opacity-70' : ''}`}>
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
                   <button
                     type="button"
                     className="flex-1 min-w-0 text-left disabled:cursor-default"
-                    onClick={() => this.setState({ expandedReviewer: isExpanded ? null : r.reviewer_user_id })}
+                    onClick={() => this.setState({ expandedReviewer: isExpanded ? null : rowKey })}
                     disabled={answers.length === 0}
                     aria-expanded={isExpanded}
                   >
@@ -326,6 +331,12 @@ class ApplicationFormResponsePage extends Component {
                       <span className={`font-semibold ${r.is_submitted ? 'text-green-600' : 'text-muted-foreground'}`}>
                         {statusLabel}
                       </span>
+                      {r.response_version != null && (
+                        <span className="text-muted-foreground">
+                          {t('Version {{version}}', { version: r.response_version })}
+                          {isHistory && ` (${t('earlier version')})`}
+                        </span>
+                      )}
                       {r.is_submitted && r.total_score !== undefined && (
                         <span className="text-muted-foreground">
                           {t('Score')}: <span className="font-bold text-foreground">{r.total_score}</span>
@@ -336,7 +347,7 @@ class ApplicationFormResponsePage extends Component {
                       )}
                     </span>
                   </button>
-                  {!r.is_submitted && (
+                  {!r.is_submitted && !isHistory && (
                     <button
                       onClick={() => this.setState({ confirmRemoveReviewerVisible: true, reviewerToRemove: r.reviewer_user_id })}
                       className="text-muted-foreground hover:text-error transition-colors"

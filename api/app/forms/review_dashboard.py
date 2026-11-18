@@ -13,6 +13,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app import db
 from app.forms import system as form_system
+from app.forms import review_rounds
 from app.forms.lifecycle import display_value
 from app.forms.models import DISPLAY_ONLY_QUESTION_TYPES, FormAnswer, FormQuestion, FormResponse, answer_is_blank
 from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY, person, score_questions
@@ -95,6 +96,11 @@ class ReviewDashboard:
             applications = {a.id: a for a in db.session.query(FormResponse)
                             .options(joinedload(FormResponse.user))
                             .filter(FormResponse.id.in_(application_ids))}
+        if review_rounds.rounds_enabled(review_form):
+            # Reviews of earlier versions are history: they don't count
+            # towards the current round's figures.
+            self._reviews = [r for r in self._reviews
+                             if review_rounds.is_current(r, applications.get(r.linked_response_id))]
         self._submitted_applications = [applications[i] for i in submitted_ids]
         self._applicants = {i: person(a.user) for i, a in applications.items()}
         self._identifiers = self._load_identifiers(application_ids)

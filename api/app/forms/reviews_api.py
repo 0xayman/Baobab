@@ -14,6 +14,7 @@ from flask import g, request
 
 from app import db, LOGGER
 from app.forms import system as form_system
+from app.forms import review_rounds
 from app.forms.api import serialize_form, serialize_response, _error
 from app.forms.review_dashboard import DEFAULT_PAGE_SIZE, ReviewDashboard, paginate
 from app.forms.linked_display import dependency_question_ids, filter_serialized_form, hidden_question_ids
@@ -44,15 +45,17 @@ def _require_reviewer(event_id):
 
 def _reviewer_queue(review_form, reviewer_id):
     """The reviewer's assignments on `review_form` that still count: the
-    application they review must still be submitted and not withdrawn."""
+    application they review must still be submitted and not withdrawn. With
+    review rounds on, only reviews of an application's current version count."""
     application = db.aliased(FormResponse)
-    return (db.session.query(FormResponse)
-            .join(application, application.id == FormResponse.linked_response_id)
-            .filter(FormResponse.form_id == review_form.id,
-                    FormResponse.user_id == reviewer_id,
-                    FormResponse.is_withdrawn == False,  # noqa: E712
-                    application.is_submitted == True,  # noqa: E712
-                    application.is_withdrawn == False)  # noqa: E712
+    queue = (db.session.query(FormResponse)
+             .join(application, application.id == FormResponse.linked_response_id)
+             .filter(FormResponse.form_id == review_form.id,
+                     FormResponse.user_id == reviewer_id,
+                     FormResponse.is_withdrawn == False,  # noqa: E712
+                     application.is_submitted == True,  # noqa: E712
+                     application.is_withdrawn == False))  # noqa: E712
+    return (review_rounds.current_round(queue, review_form, application)
             .order_by(FormResponse.id)
             .all())
 
@@ -79,7 +82,8 @@ class ReviewerAssignmentListAPI(restful.Resource):
             assignments.append({
                 'review_response_id': review.id,
                 'application_response_id': review.linked_response_id,
-                'identifiers': identifiers(review.linked_response, language),
+                'identifiers': identifiers(review.linked_response, language,
+                                           review_rounds.reviewed_answers(review)),
                 'status': review_status(review),
                 'submitted_timestamp': review.submitted_timestamp.isoformat() if review.submitted_timestamp else None,
                 'total_score': review.calculate_score(),
@@ -138,6 +142,16 @@ class ReviewerAssignmentDetailAPI(restful.Resource):
         # Tags are an organiser's notes on the application, not reviewer material.
         application_data.pop('tags', None)
 
+        # With review rounds on, the reviewer reads the version they were
+        # assigned, not the applicant's later edits.
+        reviewed = review_rounds.reviewed_answers(review)
+        if reviewed is not None:
+            application_data['answers'] = [
+                {'id': None, 'question_id': question_id, 'value': value, 'is_active': True}
+                for question_id, value in reviewed.items()
+            ]
+            application_data['version'] = review.linked_response_version
+
         # Answers the review form hides are left out entirely, not just left
         # unrendered, so hiding works for blind review. The exception is an
         # answer a review question's dependency needs: it is sent separately,
@@ -154,7 +168,9 @@ class ReviewerAssignmentDetailAPI(restful.Resource):
             'application_form': filter_serialized_form(serialize_form(application.form, language), hidden),
             'application_response': application_data,
             'applicant_user_id': application.user_id,
-            'identifiers': identifiers(application, language),
+            'application_version': review.linked_response_version if reviewed is not None else None,
+            'is_current_version': review_rounds.is_current(review, application),
+            'identifiers': identifiers(application, language, reviewed),
             'status': review_status(review),
             'total_score': review.calculate_score(),
             'navigation': {

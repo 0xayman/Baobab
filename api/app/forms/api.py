@@ -23,6 +23,7 @@ from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
 from app.forms import versions as form_versions
+from app.forms import review_rounds
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
     form_admin_required, verify_form_event, is_admin_of_form,
@@ -2042,7 +2043,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             if not review_form:
                 return errors.FORM_NOT_FOUND
 
-            rows = (
+            rows = review_rounds.current_round(
                 db.session.query(
                     AppUser,
                     db.func.count(FormResponse.id).label('reviews_allocated'),
@@ -2054,10 +2055,9 @@ class FormReviewAssignmentAPI(restful.Resource):
                 .filter(
                     FormResponse.form_id == form_id,
                     FormResponse.is_withdrawn == False
-                )
-                .group_by(AppUser.id)
-                .all()
-            )
+                ),
+                review_form
+            ).group_by(AppUser.id).all()
 
             # Reviewers with nothing assigned yet have no review responses to
             # join on, so they come from their event role. Without them, a
@@ -2170,10 +2170,13 @@ class FormReviewAssignmentAPI(restful.Resource):
             # Responses already at the required reviewer count
             fully_assigned_ids = set(
                 row[0]
-                for row in db.session.query(FormResponse.linked_response_id)
-                .filter(
-                    FormResponse.form_id == form_id,
-                    FormResponse.is_withdrawn == False
+                for row in review_rounds.current_round(
+                    db.session.query(FormResponse.linked_response_id)
+                    .filter(
+                        FormResponse.form_id == form_id,
+                        FormResponse.is_withdrawn == False
+                    ),
+                    review_form
                 )
                 .group_by(FormResponse.linked_response_id)
                 .having(db.func.count(FormResponse.id) >= num_reviews_required)
@@ -2183,11 +2186,14 @@ class FormReviewAssignmentAPI(restful.Resource):
             # Responses already assigned to this reviewer
             already_assigned_ids = set(
                 row[0]
-                for row in db.session.query(FormResponse.linked_response_id)
-                .filter(
-                    FormResponse.form_id == form_id,
-                    FormResponse.user_id == reviewer_id,
-                    FormResponse.is_withdrawn == False
+                for row in review_rounds.current_round(
+                    db.session.query(FormResponse.linked_response_id)
+                    .filter(
+                        FormResponse.form_id == form_id,
+                        FormResponse.user_id == reviewer_id,
+                        FormResponse.is_withdrawn == False
+                    ),
+                    review_form
                 )
                 .all()
             )
@@ -2206,13 +2212,10 @@ class FormReviewAssignmentAPI(restful.Resource):
 
             to_assign = random.sample(eligible_ids, min(len(eligible_ids), num_reviews))
 
+            applications_by_id = {r.id: r for r in candidate_app_responses}
             for app_response_id in to_assign:
-                assignment = FormResponse(
-                    form_id=form_id,
-                    user_id=reviewer_id,
-                    linked_response_id=app_response_id
-                )
-                db.session.add(assignment)
+                db.session.add(review_rounds.new_review(
+                    review_form, reviewer_id, applications_by_id[app_response_id]))
 
             db.session.commit()
 
@@ -2451,13 +2454,21 @@ class FormResponseReviewsAdminAPI(restful.Resource):
                     FormResponse.linked_response_id == response_id,
                     FormResponse.is_withdrawn == False
                 )
+                .order_by(FormResponse.id)
                 .all()
             )
+
+            # With review rounds on, reviews of earlier versions are listed
+            # as history next to the current round.
+            rounds = review_rounds.rounds_enabled(review_form)
+            application = db.session.query(FormResponse).get(response_id) if rounds else None
 
             language = request.args.get('language') or 'en'
             return [
                 {
                     'review_response_id': rr.id,
+                    'response_version': rr.linked_response_version if rounds else None,
+                    'is_current_version': review_rounds.is_current(rr, application),
                     'reviewer_user_id': reviewer.id,
                     'user_title': reviewer.user_title,
                     'firstname': reviewer.firstname,
@@ -2500,21 +2511,21 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             if application.user_id == reviewer.id:
                 return _error('Applicants cannot review their own application', 400)
 
-            existing = db.session.query(FormResponse).filter_by(
-                form_id=review_form.id,
-                user_id=reviewer.id,
-                linked_response_id=response_id
+            # With review rounds on, a reviewer of an earlier version can be
+            # assigned again to the current one.
+            existing = review_rounds.current_round(
+                db.session.query(FormResponse).filter_by(
+                    form_id=review_form.id,
+                    user_id=reviewer.id,
+                    linked_response_id=response_id
+                ),
+                review_form
             ).first()
             if existing and not existing.is_withdrawn:
                 return _error('This reviewer is already assigned', 400)
 
             _ensure_reviewer_role(reviewer.id, event_id)
-            review_response = FormResponse(
-                form_id=review_form.id,
-                user_id=reviewer.id,
-                language='en',
-                linked_response_id=response_id
-            )
+            review_response = review_rounds.new_review(review_form, reviewer.id, application)
             db.session.add(review_response)
             db.session.commit()
 
@@ -2522,8 +2533,11 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             queue_email('reviews-assigned', reviewer, event=event, context={'reviews': 1})
             db.session.commit()
 
+            rounds = review_rounds.rounds_enabled(review_form)
             return {
                 'review_response_id': review_response.id,
+                'response_version': review_response.linked_response_version if rounds else None,
+                'is_current_version': True,
                 'reviewer_user_id': reviewer.id,
                 'user_title': reviewer.user_title,
                 'firstname': reviewer.firstname,
@@ -2552,10 +2566,13 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             if not review_form:
                 return errors.FORM_NOT_FOUND
 
-            review_response = db.session.query(FormResponse).filter_by(
-                form_id=review_form.id,
-                user_id=reviewer_user_id,
-                linked_response_id=response_id
+            review_response = review_rounds.current_round(
+                db.session.query(FormResponse).filter_by(
+                    form_id=review_form.id,
+                    user_id=reviewer_user_id,
+                    linked_response_id=response_id
+                ),
+                review_form
             ).first()
             if not review_response:
                 return errors.OBJECT_NOT_FOUND
