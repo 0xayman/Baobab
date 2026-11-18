@@ -40,6 +40,8 @@ def count_unallocated_reviews(review_form, tag_ids=()):
             a for a in applications
             if set(tag_ids) <= {rt.tag_id for rt in a.response_tags}
         ]
+    closed = review_rounds.closed_application_ids(review_form)
+    applications = [a for a in applications if a.id not in closed]
     application_ids = [a.id for a in applications]
     if not application_ids:
         return 0
@@ -58,13 +60,15 @@ def count_unallocated_reviews(review_form, tag_ids=()):
     return len(application_ids) * num_reviews_required - assigned
 
 
-def _unfinished_reviews_of_live_applications(reviews):
-    """Unsubmitted reviews whose application hasn't been withdrawn. A withdrawn
-    application leaves reviewers' queues, so its reviews will never be done."""
+def _unfinished_reviews_of_live_applications(reviews, review_form):
+    """Unsubmitted reviews whose application hasn't been withdrawn, or closed by
+    its decision with review rounds on. Such an application leaves reviewers'
+    queues, so its reviews will never be done."""
     application = aliased(FormResponse)
-    return (reviews.filter(FormResponse.is_submitted == False)  # noqa: E712
-            .join(application, application.id == FormResponse.linked_response_id)
-            .filter(application.is_withdrawn == False))  # noqa: E712
+    unfinished = (reviews.filter(FormResponse.is_submitted == False)  # noqa: E712
+                  .join(application, application.id == FormResponse.linked_response_id)
+                  .filter(application.is_withdrawn == False))  # noqa: E712
+    return review_rounds.without_closed(unfinished, review_form, application)
 
 
 def review_stats(review_form):
@@ -80,7 +84,7 @@ def review_stats(review_form):
     return {
         'required': review_setting(review_form, 'num_reviews_required'),
         'completed': completed.count(),
-        'incomplete': _unfinished_reviews_of_live_applications(reviews).count(),
+        'incomplete': _unfinished_reviews_of_live_applications(reviews, review_form).count(),
         'unallocated': count_unallocated_reviews(review_form),
         'timeseries': daily_counts(completed, FormResponse.submitted_timestamp),
     }

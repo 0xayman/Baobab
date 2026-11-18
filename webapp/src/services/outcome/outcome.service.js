@@ -8,9 +8,10 @@ export const outcomeService = {
     assignOutcome,
 }
 
-function getOutcome(event_id, user_id){
+// With responseId, the decision on that paper; without, the person's latest.
+function getOutcome(event_id, user_id, responseId){
     return axios.get(baseUrl + "/api/v1/outcome?event_id=" +event_id +
-    "&user_id=" +user_id ,{
+    "&user_id=" +user_id + (responseId ? "&response_id=" + responseId : "") ,{
         headers: authHeader()
       })
       .then(function(response){
@@ -31,15 +32,14 @@ function getOutcome(event_id, user_id){
       });
 }
 
-function assignOutcome(user_id, event_id, outcome){
+// With responseId, the decision is recorded on that paper.
+function assignOutcome(user_id, event_id, outcome, responseId){
+  const params = { outcome: outcome, event_id: event_id, user_id: user_id };
+  if (responseId) params.response_id = responseId;
   return axios
         .post(baseUrl + "/api/v1/outcome", event_id, { 
             "headers": authHeader(),
-            "params": {
-                outcome: outcome,
-                event_id: event_id,
-                user_id: user_id
-            }
+            "params": params
         })
       .then(function (response){
           return{

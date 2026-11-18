@@ -24,6 +24,7 @@ from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY
 from app.forms.versions import record_version
 from app.organisation.models import Organisation
 from app.outcome.models import Outcome, Status
+from app.outcome.repository import OutcomeRepository
 from app.users.models import AppUser
 from app.utils.seed_agent import _questions, _role, _translated
 
@@ -302,10 +303,9 @@ def _print_summary(event, paper_form, questions):
     responses = (FormResponse.query.filter_by(form_id=paper_form.id)
                  .order_by(FormResponse.user_id, FormResponse.id).all())
     for response in responses:
-        outcome = (Outcome.query.filter_by(event_id=event.id, user_id=response.user_id, latest=True)
-                   .first())
+        outcome = OutcomeRepository.get_latest_for_response(response.id)
         state = 'submitted' if response.is_submitted else ('withdrawn' if response.is_withdrawn else 'draft')
-        click.echo('  response {} by {} - {}, version {}, author decision: {}'.format(
+        click.echo('  response {} by {} - {}, version {}, decision: {}'.format(
             response.id, response.user.email, state, response.version,
             outcome.status.name if outcome else 'none'))
         versions = (FormResponseVersion.query.filter_by(form_response_id=response.id)
@@ -355,13 +355,19 @@ def seed_jaisd_demo(org_domain, reset):
         author = users[role]
         if FormResponse.query.filter_by(form_id=paper_form.id, user_id=author.id).first():
             continue
+        first_paper = None
         for index, submissions in enumerate(papers):
             paper = _paper(paper_form, questions, author, submissions, now)
+            first_paper = first_paper or paper
             for reviewer, version, days_ago, score, comments in REVIEWS.get((role, index), []):
                 _review(review_form, users[reviewer], paper, version, days_ago, score, comments, now)
         if decision is not None:
             outcome = Outcome(event.id, author.id, decision, users['editor'].id)
             outcome.timestamp = now - timedelta(days=1)
+            # The decision is on the author's paper (the first one, for an
+            # author with several).
+            db.session.flush()
+            outcome.link_response(first_paper)
             db.session.add(outcome)
 
     db.session.commit()

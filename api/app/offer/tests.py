@@ -107,6 +107,29 @@ class OfferApiTest(ApiTestCase):
         outcome = outcome_repository.get_latest_by_user_for_event(OFFER_DATA['user_id'], OFFER_DATA['event_id'])
         self.assertEqual(outcome.status, Status.ACCEPTED)
 
+    def test_create_offer_links_the_accepted_outcome_to_the_paper(self):
+        self._seed_static_data(add_offer=False)
+        event = db.session.query(Event).get(self.event_id)
+        event.uses_new_forms = True
+        paper_form = Form(event_id=self.event_id, created_by_user_id=self.offer_admin_id,
+                          form_type='application', is_open=True)
+        db.session.add(paper_form)
+        db.session.flush()
+        paper = FormResponse(form_id=paper_form.id, user_id=OFFER_DATA['user_id'])
+        paper.is_submitted = True
+        paper.version = 1
+        db.session.add(paper)
+        db.session.commit()
+        paper_id = paper.id
+
+        response = self.app.post('/api/v1/offer', data=json.dumps(OFFER_DATA),
+                                 headers=self.adminHeaders, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+
+        outcome = outcome_repository.get_latest_by_user_for_event(OFFER_DATA['user_id'], OFFER_DATA['event_id'])
+        self.assertEqual(outcome.form_response_id, paper_id)
+        self.assertEqual(outcome.form_response_version, 1)
+
     def test_create_offer_with_template(self):
         self._seed_static_data(add_offer=False)
         

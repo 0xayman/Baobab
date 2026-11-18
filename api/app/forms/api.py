@@ -2195,6 +2195,9 @@ class FormReviewAssignmentAPI(restful.Resource):
                         filtered.append(resp)
                 candidate_app_responses = filtered
 
+            closed_ids = review_rounds.closed_application_ids(review_form)
+            candidate_app_responses = [r for r in candidate_app_responses if r.id not in closed_ids]
+
             # Responses already at the required reviewer count
             fully_assigned_ids = set(
                 row[0]

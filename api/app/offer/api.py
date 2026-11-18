@@ -221,6 +221,11 @@ class OfferAPI(OfferMixin, restful.Resource):
             Status.ACCEPTED,
             g.current_user['id']
         )
+        application_form = form_system.get_application_form(event_id)
+        paper = (form_system.get_submitted_response(application_form, user_id)
+                 if application_form is not None else None)
+        if paper is not None:
+            new_outcome.link_response(paper)
         outcome_repository.add(new_outcome)
 
         offer_entity = Offer(

@@ -4,6 +4,8 @@ import flask_restful as restful
 from flask import g, request
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.forms import system as form_system
+from app.forms.models import FormResponse
 from app.outcome.models import Outcome, Status
 from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.events.repository import EventRepository as event_repository
@@ -25,7 +27,20 @@ outcome_fields = {
     'id': fields.Integer,
     'status': fields.String(attribute=_extract_status),
     'timestamp': fields.DateTime(dt_format='iso8601'),
+    'form_response_id': fields.Integer,
+    'form_response_version': fields.Integer,
 }
+
+
+def _response_for_outcome(response_id, user_id, event_id):
+    """The paper `response_id`, if it is `user_id`'s response to an application
+    form of `event_id`; else None."""
+    response = db.session.query(FormResponse).get(response_id)
+    if (response is None or response.user_id != user_id
+            or response.form.event_id != event_id
+            or response.form.form_type != form_system.APPLICATION):
+        return None
+    return response
 
 user_fields = {
     'id': fields.Integer,
@@ -50,12 +65,18 @@ class OutcomeAPI(restful.Resource):
     def get(self, event_id):
         req_parser = reqparse.RequestParser()
         req_parser.add_argument('user_id', type=int, required=True)
+        req_parser.add_argument('response_id', type=int, required=False)
         args = req_parser.parse_args()
 
         user_id = args['user_id']
 
         try:
-            outcome = outcome_repository.get_latest_by_user_for_event(user_id, event_id)
+            if args['response_id'] is not None:
+                if _response_for_outcome(args['response_id'], user_id, event_id) is None:
+                    return errors.OUTCOME_RESPONSE_NOT_VALID
+                outcome = outcome_repository.get_latest_for_response(args['response_id'])
+            else:
+                outcome = outcome_repository.get_latest_by_user_for_event(user_id, event_id)
             if not outcome:
                 return errors.OUTCOME_NOT_FOUND
             
@@ -74,6 +95,7 @@ class OutcomeAPI(restful.Resource):
         req_parser = reqparse.RequestParser()
         req_parser.add_argument('user_id', type=int, required=True)
         req_parser.add_argument('outcome', type=str, required=True)
+        req_parser.add_argument('response_id', type=int, required=False)
         args = req_parser.parse_args()
 
         event = event_repository.get_by_id(event_id)
@@ -89,6 +111,12 @@ class OutcomeAPI(restful.Resource):
         except KeyError:
             return errors.OUTCOME_STATUS_NOT_VALID
 
+        response = None
+        if args['response_id'] is not None:
+            response = _response_for_outcome(args['response_id'], args['user_id'], event_id)
+            if response is None:
+                return errors.OUTCOME_RESPONSE_NOT_VALID
+
         try:
             # Set existing outcomes to no longer be the latest outcome
             existing_outcomes = outcome_repository.get_all_by_user_for_event(args['user_id'], event_id)
@@ -101,6 +129,8 @@ class OutcomeAPI(restful.Resource):
                     args['user_id'],
                     status,
                     g.current_user['id'])
+            if response is not None:
+                outcome.link_response(response)
 
             outcome_repository.add(outcome)
             db.session.commit()

@@ -46,7 +46,8 @@ def _require_reviewer(event_id):
 def _reviewer_queue(review_form, reviewer_id):
     """The reviewer's assignments on `review_form` that still count: the
     application they review must still be submitted and not withdrawn. With
-    review rounds on, only reviews of an application's current version count."""
+    review rounds on, only reviews of an application's current version count,
+    and an application accepted or rejected leaves the queue."""
     application = db.aliased(FormResponse)
     queue = (db.session.query(FormResponse)
              .join(application, application.id == FormResponse.linked_response_id)
@@ -55,7 +56,8 @@ def _reviewer_queue(review_form, reviewer_id):
                      FormResponse.is_withdrawn == False,  # noqa: E712
                      application.is_submitted == True,  # noqa: E712
                      application.is_withdrawn == False))  # noqa: E712
-    return (review_rounds.current_round(queue, review_form, application)
+    queue = review_rounds.current_round(queue, review_form, application)
+    return (review_rounds.without_closed(queue, review_form, application)
             .order_by(FormResponse.id)
             .all())
 
