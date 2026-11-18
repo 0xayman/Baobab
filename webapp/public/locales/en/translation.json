@@ -1899,5 +1899,8 @@
     "Earlier versions could not be loaded.": "Earlier versions could not be loaded.",
     "You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.": "You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.",
     "Version {{number}}": "Version {{number}}",
-    "Earlier versions": "Earlier versions"
+    "Earlier versions": "Earlier versions",
+    "Email the people with these event roles whenever someone submits a response to this form, including a new version.": "Email the people with these event roles whenever someone submits a response to this form, including a new version.",
+    "Nobody is emailed until you choose a role.": "Nobody is emailed until you choose a role.",
+    "The email names the person who submitted, so reviewers would learn who wrote each paper or review.": "The email names the person who submitted, so reviewers would learn who wrote each paper or review."
 }

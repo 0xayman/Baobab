@@ -5,8 +5,7 @@ import json
 
 from app import db, LOGGER
 from app.email_template.service import queue_email
-from app.events.models import EventType
-from app.events.repository import EventRepository
+from app.forms import notifications as form_notifications
 from app.forms import system as form_system
 from app.forms.models import (
     DependencyEvaluator, DISPLAY_ONLY_QUESTION_TYPES, MULTI_VALUE_SEPARATOR,
@@ -114,8 +113,16 @@ def _queue(email_type, user, event, context=None):
         LOGGER.error('Could not queue {} email for user {}: {}'.format(email_type, user.id, e))
 
 
+def _notify_staff(response):
+    """Email the event roles the form names in notify_roles_on_submit."""
+    form = response.form
+    for member in form_notifications.staff_to_notify(form, exclude_user_id=response.user_id):
+        _queue('response-submitted-staff', member, form.event, {'submission': response})
+
+
 def on_submitted(response):
     form = response.form
+    _notify_staff(response)
     if form.form_type not in (form_system.APPLICATION, form_system.REGISTRATION):
         return
     user = response.user
@@ -126,9 +133,6 @@ def on_submitted(response):
     if form.form_type == form_system.APPLICATION:
         context = {'response': {'applicant': user, 'sections': sections}}
         _queue('application-submitted', user, event, context)
-        if event.event_type == EventType.JOURNAL:
-            for admin in EventRepository.get_event_admins(event_id=event.id):
-                _queue('application-submitted', admin, event, context)
     else:
         answers = [pair for section in sections for pair in section['answers']]
         context = {'registration': {

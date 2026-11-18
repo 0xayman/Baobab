@@ -129,6 +129,13 @@ _TYPES = [
               _t('Sent to a reviewer when applications are assigned to them.',
                  'Envoyé à un évaluateur lorsque des candidatures lui sont attribuées.'),
               Group.REVIEWS, Scope.EVENT, {'reviews': v.ReviewAssignmentView}),
+    EmailType('response-submitted-staff', _t('Submission received (staff)', 'Soumission reçue (équipe)'),
+              _t("Sent to the members of the event roles a form names in its \"Email these roles on "
+                 "submit\" setting, whenever someone submits a response to it, a review included.",
+                 "Envoyé aux membres des rôles qu'un formulaire désigne dans son réglage « Envoyer un "
+                 "e-mail à ces rôles à la soumission », chaque fois que quelqu'un y soumet une réponse, "
+                 "évaluation comprise."),
+              Group.REVIEWS, Scope.EVENT, {'submission': v.SubmissionView}),
 
     # ------------------------------------------------------------------ outcomes / offers
     EmailType('outcome-rejected', _t('Application unsuccessful', 'Candidature non retenue'),
