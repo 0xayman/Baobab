@@ -314,7 +314,9 @@ export default function ReviewDashboardPage({ event, user }) {
     return (
       <PageMessage icon="fa-clipboard-check" title={t('Review Dashboard')}>
         {t('No review form has been created for this event yet.')}{' '}
-        <Link to={`/${event.key}/formConfig`} className="font-semibold text-action hover:underline">{t('Form Configuration')}</Link>
+        {isEventAdmin(user, event) && (
+          <Link to={`/${event.key}/formConfig`} className="font-semibold text-action hover:underline">{t('Form Configuration')}</Link>
+        )}
       </PageMessage>
     );
   }

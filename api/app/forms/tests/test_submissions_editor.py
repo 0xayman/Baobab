@@ -221,6 +221,14 @@ class SubmissionsEditorTest(ApiTestCase):
         response = self.app.post(url, headers=self.reviewer_headers, data=body,
                                  content_type='application/json')
         self.assertEqual(response.status_code, 403)
+        response = self.app.post(url, headers=self.other_editor_headers, data=body,
+                                 content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        # Only reviewers of the event can be given reviewer tags.
+        response = self.app.post(
+            url, headers=self.editor_headers, content_type='application/json',
+            data=json.dumps({'reviewer_user_id': self.applicant_id, 'tag_id': self.tag_id}))
+        self.assertEqual(response.status_code, 403)
 
     def test_editor_can_record_and_read_a_decision(self):
         self.seed_static_data()

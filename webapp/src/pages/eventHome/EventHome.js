@@ -849,8 +849,8 @@ class EventHome extends Component {
           render={(props) => {
             const formId = parseInt(props.match.params.formId, 10);
             // Viewers get the plain read-only detail: the application page
-            // carries the actions of admins and submissions editors (status,
-            // outcome, tags, reviewers).
+            // carries the outcome, tags and reviewers panels for admins and
+            // submissions editors, and the status panel for admins.
             if (event && event.application_form_id === formId && isSubmissionsEditor(this.props.user, event)) {
               return (
                 <ApplicationFormResponsePage

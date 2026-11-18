@@ -109,8 +109,13 @@ class EventNav extends Component {
         {!isEventAdmin(this.props.user, this.props.event) && isSubmissionsEditor(this.props.user, this.props.event) && this.props.event && (
           <SidebarSection title={t('Submissions')}>
             <SidebarLink to={`/${this.props.eventKey}/formResponses`} label={t('Form Responses')} />
-            <SidebarLink to={`/${this.props.eventKey}/reviewAssignment`} label={t('Review Assignment')} />
-            <SidebarLink to={`/${this.props.eventKey}/reviewDashboard`} label={t('Review Dashboard')} />
+            {/* The legacy review pages call admin-only endpoints. */}
+            {this.props.event.uses_new_forms && (
+              <SidebarLink to={`/${this.props.eventKey}/reviewAssignment`} label={t('Review Assignment')} />
+            )}
+            {this.props.event.uses_new_forms && (
+              <SidebarLink to={`/${this.props.eventKey}/reviewDashboard`} label={t('Review Dashboard')} />
+            )}
           </SidebarSection>
         )}
 
