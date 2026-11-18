@@ -5,10 +5,14 @@ from flask import g
 
 from app import db
 from app.forms.models import Form
+from app.forms import system as form_system
 from app.forms.system import REVIEW_SETTING_DEFAULTS
 from app.utils import errors
 from app.utils.auth import get_user_from_request
 from app.users.repository import UserRepository as user_repository
+
+# The forms a submissions editor may read and tag.
+SUBMISSIONS_EDITOR_FORM_TYPES = (form_system.APPLICATION, form_system.REVIEW)
 
 
 def is_admin_of_form(form):
@@ -31,14 +35,18 @@ def is_admin_of_form(form):
 
 def can_view_form_responses(form):
     """Whether the caller may read `form` and its responses without editing it:
-    an event admin or form-viewer of the form's own event."""
+    an event admin or form-viewer of the form's own event, or a submissions
+    editor of that event when `form` is an application or review form."""
     user = get_user_from_request()
     if not user:
         return False
     user_info = user_repository.get_by_id(user['id'])
     if not user_info:
         return False
-    return user_info.is_form_response_viewer(form.event_id)
+    if user_info.is_form_response_viewer(form.event_id):
+        return True
+    return (form.form_type in SUBMISSIONS_EDITOR_FORM_TYPES
+            and user_info.is_submissions_editor(form.event_id))
 
 
 def form_admin_required(func):
@@ -77,6 +85,14 @@ def verify_form_event(form, event_id):
     responses by passing their own event_id.
     """
     return form is not None and form.event_id == event_id
+
+
+def verify_form_readable(form, event_id):
+    """verify_form_event for the endpoints behind form_response_viewer_required.
+    That decorator admits submissions editors, who may read only some of the
+    event's forms, so the caller's access to this particular form is checked
+    as well."""
+    return verify_form_event(form, event_id) and can_view_form_responses(form)
 
 
 def apply_form_type_defaults(form, form_type, stage=None):

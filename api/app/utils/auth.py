@@ -106,8 +106,8 @@ def event_admin_required(func):
     return wrapper
 
 
-def form_response_viewer_required(func):
-    """Like event_admin_required, but also admits the read-only form-viewer role."""
+def submissions_editor_required(func):
+    """Like event_admin_required, but also admits the submissions-editor role."""
     @wraps(func)
     def wrapper(*args, **kwargs):
         req_parser = reqparse.RequestParser()
@@ -117,9 +117,34 @@ def form_response_viewer_required(func):
         user = get_user_from_request()
         if user:
             user_info = user_repository.get_by_id(user['id'])
-            if user_info.is_form_response_viewer(req_args['event_id']):
+            if user_info.is_submissions_editor(req_args['event_id']):
                 g.current_user = user
                 return func(*args, event_id=req_args['event_id'], **kwargs)
+
+        return FORBIDDEN
+
+    return wrapper
+
+
+def form_response_viewer_required(func):
+    """Like event_admin_required, but also admits the read-only form-viewer and
+    submissions-editor roles. A submissions editor may only read the event's
+    application and review forms, so handlers must check the form they read
+    with verify_form_readable (app.forms.mixins)."""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        req_parser = reqparse.RequestParser()
+        req_parser.add_argument('event_id', type=int, required=True)
+        req_args = req_parser.parse_args()
+
+        user = get_user_from_request()
+        if user:
+            user_info = user_repository.get_by_id(user['id'])
+            event_id = req_args['event_id']
+            if (user_info.is_form_response_viewer(event_id)
+                    or user_info.is_submissions_editor(event_id)):
+                g.current_user = user
+                return func(*args, event_id=event_id, **kwargs)
 
         return FORBIDDEN
 
