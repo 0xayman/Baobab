@@ -17,7 +17,8 @@ export default function ResponseVersions({ formId, response, form, language = 'e
   const [error, setError] = useState(null);
 
   const responseId = response && response.id;
-  const hasHistory = !!response && response.version > 1;
+  const latestVersion = response ? response.version : 0;
+  const hasHistory = latestVersion > 1;
 
   useEffect(() => {
     setSelected(CURRENT);
@@ -34,7 +35,7 @@ export default function ResponseVersions({ formId, response, form, language = 'e
       }
     });
     return () => { cancelled = true; };
-  }, [formId, responseId, hasHistory]);
+  }, [formId, responseId, latestVersion, hasHistory]);
 
   if (!response) return null;
 

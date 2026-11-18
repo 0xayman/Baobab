@@ -37,6 +37,7 @@ class FormResponseVersionViewTest(ApiTestCase):
         self.form_id, self.question_id = self._create_form('application')
         self.other_form_id, _ = self._create_form('application')
         self.registration_form_id, _ = self._create_form('registration')
+        self.review_form_id, review_question_id = self._create_form('review')
 
         response = FormResponse(form_id=self.form_id, user_id=self.author_id)
         response.is_submitted = True
@@ -51,8 +52,16 @@ class FormResponseVersionViewTest(ApiTestCase):
         ])
         draft = FormResponse(form_id=self.form_id, user_id=self.author_id)
         registration = FormResponse(form_id=self.registration_form_id, user_id=self.author_id)
-        db.session.add_all([draft, registration])
+        review = FormResponse(form_id=self.review_form_id, user_id=self.admin_id,
+                              linked_response_id=response.id)
+        review.is_submitted = True
+        review.version = 1
+        db.session.add_all([draft, registration, review])
+        db.session.flush()
+        db.session.add(FormResponseVersion(review.id, 1, datetime(2026, 11, 2),
+                                           [{'question_id': review_question_id, 'value': 'Good'}]))
         db.session.commit()
+        self.review_id = review.id
         self.response_id = response.id
         self.draft_id = draft.id
         self.registration_response_id = registration.id
@@ -122,6 +131,24 @@ class FormResponseVersionViewTest(ApiTestCase):
         status, _ = self._versions('author', form_id=self.registration_form_id,
                                    response_id=self.registration_response_id)
         self.assertEqual(status, 200)
+
+    def test_submissions_editor_reads_review_versions(self):
+        self.seed_static_data()
+        status, data = self._versions('editor', form_id=self.review_form_id,
+                                      response_id=self.review_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(data[0]['answers'][0]['value'], 'Good')
+
+    def test_requires_login(self):
+        self.seed_static_data()
+        response = self.app.get('/api/v1/forms/{}/responses/{}/versions'.format(
+            self.form_id, self.response_id))
+        self.assertEqual(response.status_code, 401)
+
+    def test_unknown_response(self):
+        self.seed_static_data()
+        status, _ = self._versions('admin', response_id=999999)
+        self.assertEqual(status, 404)
 
     def test_response_must_belong_to_the_form(self):
         self.seed_static_data()
