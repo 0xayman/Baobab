@@ -25,10 +25,10 @@ from app.forms import lifecycle as form_lifecycle
 from app.forms import versions as form_versions
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
-    form_admin_required, verify_form_event, is_admin_of_form,
+    form_admin_required, verify_form_event, verify_form_readable, is_admin_of_form,
     can_view_form_responses
 )
-from app.utils.auth import auth_required, event_admin_required, form_response_viewer_required
+from app.utils.auth import auth_required, event_admin_required, submissions_editor_required, form_response_viewer_required
 from app.utils import errors
 from app import db, LOGGER
 from app.users.models import AppUser
@@ -557,8 +557,9 @@ class FormStructureAPI(restful.Resource):
             if not form:
                 return errors.FORM_NOT_FOUND
 
-            # Form-viewers read the structure to render the responses they
-            # review, so they see it as admins do, inactive questions included.
+            # Form-viewers and submissions editors read the structure to render
+            # the responses they review, so they see it as admins do, inactive
+            # questions included.
             is_admin = is_admin_of_form(form) or can_view_form_responses(form)
             if not is_admin:
                 if not form.is_active:
@@ -1388,7 +1389,7 @@ class FormResponseListAdminAPI(restful.Resource):
             form = db.session.query(Form).filter_by(id=form_id).first()
             if not form:
                 return errors.FORM_NOT_FOUND
-            if not verify_form_event(form, event_id):
+            if not verify_form_readable(form, event_id):
                 return errors.FORBIDDEN
 
             # Parse pagination parameters
@@ -1521,7 +1522,7 @@ class FormResponseStatsAPI(restful.Resource):
             form = db.session.query(Form).filter_by(id=form_id).first()
             if not form:
                 return errors.FORM_NOT_FOUND
-            if not verify_form_event(form, event_id):
+            if not verify_form_readable(form, event_id):
                 return errors.FORBIDDEN
 
             counts = db.session.query(
@@ -1585,7 +1586,7 @@ class FormResponseExportAPI(restful.Resource):
             form = db.session.query(Form).filter_by(id=form_id).first()
             if not form:
                 return errors.FORM_NOT_FOUND
-            if not verify_form_event(form, event_id):
+            if not verify_form_readable(form, event_id):
                 return errors.FORBIDDEN
 
             export_format = request.args.get('format', 'csv')
@@ -1674,7 +1675,7 @@ class FormResponseDetailAdminAPI(restful.Resource):
             form = db.session.query(Form).filter_by(id=form_id).first()
             if not form:
                 return errors.FORM_NOT_FOUND
-            if not verify_form_event(form, event_id):
+            if not verify_form_readable(form, event_id):
                 return errors.FORBIDDEN
 
             # Get response with user information
@@ -1944,6 +1945,7 @@ class EventFormResponsesSummaryAPI(restful.Resource):
             language = event.resolve_language(request.args.get('language')) if event else 'en'
 
             forms = db.session.query(Form).filter(Form.event_id == event_id).all()
+            forms = [form for form in forms if can_view_form_responses(form)]
             form_ids = [form.id for form in forms]
 
             counts = {}
@@ -2053,7 +2055,7 @@ class FormReviewAssignmentAPI(restful.Resource):
     This avoids any new model: assignment = pre-created unfilled FormResponse.
     """
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, form_id, event_id):
         """Return per-reviewer allocation and completion counts, with reviewer tags."""
         try:
@@ -2135,7 +2137,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
-    @event_admin_required
+    @submissions_editor_required
     def post(self, form_id, event_id):
         """Assign N reviews to a reviewer, optionally filtered by response tags."""
         try:
@@ -2254,7 +2256,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @event_admin_required
+    @submissions_editor_required
     def delete(self, form_id, event_id):
         """Remove up to N unstarted (no answers) review assignments, optionally filtered by tags."""
         try:
@@ -2329,7 +2331,7 @@ class FormReviewAssignmentAPI(restful.Resource):
 class FormResponseTagAPI(restful.Resource):
     """Add or remove tags from a FormResponse (application response)."""
 
-    @event_admin_required
+    @submissions_editor_required
     def post(self, form_id, response_id, event_id):
         """Add a tag to a FormResponse."""
         try:
@@ -2341,6 +2343,8 @@ class FormResponseTagAPI(restful.Resource):
             form_response = _get_response_for_event(response_id, form_id, event_id)
             if not form_response:
                 return errors.OBJECT_NOT_FOUND
+            if not can_view_form_responses(form_response.form):
+                return errors.FORBIDDEN
 
             tag = tag_repository.get_by_id(tag_id)
             if not tag:
@@ -2373,7 +2377,7 @@ class FormResponseTagAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @event_admin_required
+    @submissions_editor_required
     def delete(self, form_id, response_id, event_id):
         """Remove a tag from a FormResponse."""
         try:
@@ -2382,8 +2386,11 @@ class FormResponseTagAPI(restful.Resource):
             if not tag_id:
                 return _error('tag_id is required', 400)
 
-            if not _get_response_for_event(response_id, form_id, event_id):
+            form_response = _get_response_for_event(response_id, form_id, event_id)
+            if not form_response:
                 return errors.OBJECT_NOT_FOUND
+            if not can_view_form_responses(form_response.form):
+                return errors.FORBIDDEN
 
             frt = db.session.query(FormResponseTag).filter_by(
                 form_response_id=response_id, tag_id=tag_id
@@ -2458,7 +2465,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             return None
         return review_form
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, form_id, response_id, event_id):
         """List all review assignments (reviewer + status) for an application response."""
         try:
@@ -2500,7 +2507,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
-    @event_admin_required
+    @submissions_editor_required
     def post(self, form_id, response_id, event_id):
         """Assign a reviewer to an application response by email."""
         try:
@@ -2562,7 +2569,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @event_admin_required
+    @submissions_editor_required
     def delete(self, form_id, response_id, event_id):
         """Remove a not-yet-submitted reviewer assignment."""
         try:
@@ -2600,7 +2607,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
 class FormReviewSummaryAPI(restful.Resource):
     """Count unallocated reviews for a new-style review form, optionally filtered by response tags."""
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, form_id, event_id):
         try:
             # event_id is scoped into the lookup so an admin of another event

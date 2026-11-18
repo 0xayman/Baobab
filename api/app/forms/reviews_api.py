@@ -21,7 +21,7 @@ from app.forms.models import Form, FormResponse
 from app.forms.review_serializers import identifiers, review_status
 from app.users.repository import UserRepository as user_repository
 from app.utils import errors
-from app.utils.auth import auth_required, event_admin_required
+from app.utils.auth import auth_required, event_admin_required, submissions_editor_required
 from app.utils.language import translation_for
 
 NO_REVIEW_FORM = ({'message': 'Reviewing is not yet available for this event.'}, 404)
@@ -232,7 +232,7 @@ class ReviewDashboardAPI(restful.Resource):
     counts. The applications and reviews themselves are paginated by
     ReviewDashboardApplicationsAPI and ReviewDashboardReviewsAPI."""
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, form_id, event_id):
         try:
             dashboard = _dashboard(form_id, event_id)
@@ -260,7 +260,7 @@ class ReviewDashboardApplicationsAPI(restful.Resource):
     """One page of a review stage's submitted applications with their average
     scores, searched and sorted across all of them."""
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, form_id, event_id):
         try:
             dashboard = _dashboard(form_id, event_id)
@@ -282,7 +282,7 @@ class ReviewDashboardApplicationsAPI(restful.Resource):
 class ReviewDashboardReviewsAPI(restful.Resource):
     """One page of a review stage's reviews, with their answers."""
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, form_id, event_id):
         try:
             dashboard = _dashboard(form_id, event_id)
@@ -319,7 +319,7 @@ class ReviewFormStageAPI(restful.Resource):
             'stages': stages,
         }
 
-    @event_admin_required
+    @submissions_editor_required
     def get(self, event_id):
         return self._payload(event_id), 200
 
