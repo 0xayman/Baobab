@@ -22,6 +22,7 @@ from app.forms.review_serializers import review_status, serialize_review
 from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
+from app.forms import versions as form_versions
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
     form_admin_required, verify_form_event, is_admin_of_form,
@@ -297,6 +298,7 @@ def serialize_response(response):
         'is_withdrawn': response.is_withdrawn,
         'withdrawn_timestamp': response.withdrawn_timestamp.isoformat() if response.withdrawn_timestamp else None,
         'started_timestamp': response.started_timestamp.isoformat() if response.started_timestamp else None,
+        'version': response.version,
         'language': response.language,
         'linked_response_id': response.linked_response_id,
         'answers': answers_data,
@@ -315,6 +317,7 @@ def serialize_response_summary(response):
         'is_withdrawn': response.is_withdrawn,
         'withdrawn_timestamp': response.withdrawn_timestamp.isoformat() if response.withdrawn_timestamp else None,
         'started_timestamp': response.started_timestamp.isoformat() if response.started_timestamp else None,
+        'version': response.version,
         'language': response.language,
         'answer_count': len(response.answers) if response.answers else 0
     }
@@ -1264,6 +1267,7 @@ class FormResponseSubmitAPI(restful.Resource):
             response.submitted_timestamp = datetime.now()
             response.is_withdrawn = False
             response.withdrawn_timestamp = None
+            form_versions.record_version(response, response.submitted_timestamp)
             db.session.commit()
 
             form_lifecycle.on_submitted(response)
@@ -2397,6 +2401,7 @@ class FormResponseAdminUpdateAPI(restful.Resource):
                         response.submitted_timestamp = datetime.now()
                     response.is_withdrawn = False
                     response.withdrawn_timestamp = None
+                    form_versions.record_version(response, response.submitted_timestamp)
                 else:
                     response.submitted_timestamp = None
 

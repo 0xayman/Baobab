@@ -585,6 +585,10 @@ class FormResponse(db.Model):
     withdrawn_timestamp = db.Column(db.DateTime(), nullable=True)
     started_timestamp = db.Column(db.DateTime(), nullable=False)
     
+    # Number of the latest stored FormResponseVersion; 0 until the response
+    # is first submitted.
+    version = db.Column(db.Integer(), nullable=False, default=0, server_default='0')
+
     language = db.Column(db.String(2), nullable=False, default='en')
     
     # For multiple submissions.
@@ -608,6 +612,10 @@ class FormResponse(db.Model):
     response_tags = db.relationship('FormResponseTag',
                                     cascade='all, delete-orphan',
                                     foreign_keys='FormResponseTag.form_response_id')
+    versions = db.relationship('FormResponseVersion',
+                               cascade='all, delete-orphan',
+                               back_populates='response',
+                               order_by='FormResponseVersion.version')
     
     # Indexes
     __table_args__ = (
@@ -624,6 +632,7 @@ class FormResponse(db.Model):
         self.is_submitted = False
         self.is_withdrawn = False
         self.started_timestamp = datetime.now()
+        self.version = 0
     
     def calculate_score(self):
         """Calculate weighted review score (for review form responses)."""
@@ -639,6 +648,34 @@ class FormResponse(db.Model):
                 value = misc.try_parse_float(answer.value)
                 total += value * weight
         return total
+
+
+class FormResponseVersion(db.Model):
+    """The answers of a response as they stood at one of its submissions.
+
+    `answers` is a list of {'question_id', 'value'} for the non-blank active
+    answers, ordered by question. The response keeps its id across versions,
+    so tags, reviews and links attach to the response, not to a version.
+    """
+    __tablename__ = 'form_response_version'
+    __table_args__ = (
+        db.UniqueConstraint('form_response_id', 'version', name='uq_form_response_version'),
+    )
+
+    id = db.Column(db.Integer(), primary_key=True)
+    form_response_id = db.Column(db.Integer(),
+                                 db.ForeignKey('form_response.id'), nullable=False)
+    version = db.Column(db.Integer(), nullable=False)
+    submitted_timestamp = db.Column(db.DateTime(), nullable=False)
+    answers = db.Column(db.JSON(), nullable=False)
+
+    response = db.relationship('FormResponse', back_populates='versions')
+
+    def __init__(self, form_response_id, version, submitted_timestamp, answers):
+        self.form_response_id = form_response_id
+        self.version = version
+        self.submitted_timestamp = submitted_timestamp
+        self.answers = answers
 
 
 class FormAnswer(db.Model):
