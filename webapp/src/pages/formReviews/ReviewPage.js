@@ -144,6 +144,12 @@ export default function ReviewPage({ event, match, history }) {
             <span title={t('Please quote this in any correspondence with admins outside of the system.')}>
               {t('Response ID')}: <span className="font-semibold text-foreground">{data.application_response.id}</span>
             </span>
+            {data.application_version && (
+              <>
+                <span>·</span>
+                <span>{t('Version {{version}}', { version: data.application_version })}</span>
+              </>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 lg:shrink-0 lg:pt-6">
@@ -162,6 +168,16 @@ export default function ReviewPage({ event, match, history }) {
           )}
         </div>
       </header>
+
+      {data.application_version && data.is_current_version === false && (
+        <div className="flex items-center gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm">
+          <i className="fas fa-history" />
+          <span>
+            {t('A newer version of this submission exists. This review covers version {{version}}.',
+               { version: data.application_version })}
+          </span>
+        </div>
+      )}
 
       {justSubmitted && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border border-green-200 bg-green-50 text-green-800">

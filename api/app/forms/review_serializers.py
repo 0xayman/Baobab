@@ -21,21 +21,23 @@ def _active_answers(response):
     return {a.question_id: a for a in response.answers if a.is_active}
 
 
-def identifiers(application, language):
+def identifiers(application, language, values=None):
     """Answers to application questions keyed 'review-identifier' - the short
-    description of an application shown in review lists."""
+    description of an application shown in review lists. `values` gives the
+    answers to use, as {question_id: value}, in place of the live ones."""
     result = []
-    answers = _active_answers(application)
+    if values is None:
+        values = {qid: a.value for qid, a in _active_answers(application).items()}
     for question in application.form.questions:
         if question.key != REVIEW_IDENTIFIER_KEY or not question.is_active:
             continue
-        answer = answers.get(question.id)
+        value = values.get(question.id)
         translation = translation_for(question, language)
-        if answer is None or translation is None:
+        if value is None or translation is None:
             continue
         result.append({
             'headline': translation.headline,
-            'value': display_value(question, translation, answer.value),
+            'value': display_value(question, translation, value),
         })
     return result
 

@@ -3,9 +3,9 @@ looking at the journal workflow by hand.
 
 Creates one JOURNAL event in the organisation served at `localhost`, with a
 paper submission form that allows several papers per author, a linked review
-form, an editor (event admin), a submissions editor, a reviewer and four
-authors whose papers are in different states. Every account gets the password
-in BAOBAB_TEST_PASSWORD.
+form with review rounds on, an editor (event admin), a submissions editor,
+two reviewers and four authors whose papers are in different states. Every
+account gets the password in BAOBAB_TEST_PASSWORD.
 
 Safe to run repeatedly: an author who already has papers is left alone, so
 anything changed by hand in the portal survives, and the command ends by
@@ -25,7 +25,7 @@ from app.forms.versions import record_version
 from app.organisation.models import Organisation
 from app.outcome.models import Outcome, Status
 from app.users.models import AppUser
-from app.utils.seed_agent import _questions, _review_assignment, _role, _translated
+from app.utils.seed_agent import _questions, _role, _translated
 
 EVENT_KEY = 'jaisd-demo'
 
@@ -34,6 +34,7 @@ ACCOUNTS = {
     'editor': ('jaisd-editor@baobab.test', 'Esi', 'Editor'),
     'subeditor': ('jaisd-subeditor@baobab.test', 'Sena', 'Subeditor'),
     'reviewer': ('jaisd-reviewer@baobab.test', 'Rudo', 'Reviewer'),
+    'reviewer2': ('jaisd-reviewer2@baobab.test', 'Sipho', 'Dlamini'),
     'author1': ('jaisd-author1@baobab.test', 'Amina', 'Osei'),
     'author2': ('jaisd-author2@baobab.test', 'Tendai', 'Moyo'),
     'author3': ('jaisd-author3@baobab.test', 'Fatou', 'Diallo'),
@@ -112,6 +113,28 @@ PAPERS = {
     ]),
 }
 
+# (author, index of their paper) -> reviews of that paper, each
+# (reviewer, version reviewed, days ago it was submitted or None, score, comments).
+# The review form has review rounds on, so each version has its own round.
+REVIEWS = {
+    ('author1', 0): [
+        ('reviewer', 1, 14, 3, 'Promising. Results for a second language would make the '
+                               'comparison of acoustic models convincing.'),
+        ('reviewer', 2, None, None, None),
+    ],
+    ('author2', 0): [
+        ('reviewer', 1, 8, 2, 'The evaluation uses loans from one lender only.'),
+    ],
+    ('author3', 0): [
+        ('reviewer', 1, 18, 2, 'Optical images are often clouded over in the flood season.'),
+        ('reviewer2', 2, None, None, 'Radar helps. Still reading the comparison with gauge readings.'),
+        ('reviewer', 3, None, None, None),
+    ],
+    ('author4', 0): [
+        ('reviewer', 1, None, None, None),
+    ],
+}
+
 DRAFT_ANSWERS = {
     REVIEW_IDENTIFIER_KEY: 'Crop disease detection on low-cost phones',
     'abstract': 'Draft abstract, still being written.',
@@ -165,6 +188,8 @@ def _forms(event, created_by):
     paper_form = Form.query.filter_by(event_id=event.id, form_type='application').first()
     if paper_form is not None:
         review_form = Form.query.filter_by(event_id=event.id, form_type='review', stage=1).first()
+        # A journal seeded before review rounds existed gets the setting too.
+        review_form.settings = dict(review_form.settings or {}, review_each_version=True)
         return paper_form, review_form, {q.key: q for q in paper_form.questions}
 
     paper_form = Form(event.id, created_by.id, form_type='application',
@@ -176,7 +201,7 @@ def _forms(event, created_by):
 
     review_form = Form(event.id, created_by.id, form_type='review', stage=1,
                        multiple_responses=True, linked_form_id=paper_form.id,
-                       settings={'num_reviews_required': 1})
+                       settings={'num_reviews_required': 1, 'review_each_version': True})
     db.session.add(review_form)
     db.session.flush()
     _translated(review_form.id, 'Review', 'Évaluation')
@@ -217,6 +242,25 @@ def _paper(paper_form, questions, author, submissions, now):
         record_version(response, response.submitted_timestamp)
         db.session.flush()
     return response
+
+
+def _review(review_form, reviewer, paper, version, days_ago, score, comments, now):
+    """A review of one version of `paper`: submitted when `days_ago` is given,
+    otherwise assigned and possibly started."""
+    review = FormResponse(review_form.id, reviewer.id, linked_response_id=paper.id,
+                          linked_response_version=version)
+    db.session.add(review)
+    db.session.flush()
+    questions = {q.key: q for q in review_form.questions}
+    for key, value in (('score', score), ('comments', comments)):
+        if value is not None:
+            db.session.add(FormAnswer(review.id, questions[key].id, str(value)))
+    db.session.flush()
+    if days_ago is not None:
+        review.is_submitted = True
+        review.submitted_timestamp = now - timedelta(days=days_ago)
+        record_version(review, review.submitted_timestamp)
+    return review
 
 
 def _reset(event):
@@ -261,6 +305,12 @@ def _print_summary(event, paper_form, questions):
             click.echo('      v{}  {}  {}'.format(
                 version.version, version.submitted_timestamp.strftime('%Y-%m-%d'),
                 _title(version.answers, questions)))
+        reviews = (FormResponse.query.filter_by(linked_response_id=response.id)
+                   .order_by(FormResponse.linked_response_version, FormResponse.id).all())
+        for review in reviews:
+            click.echo('      review of v{} by {} - {}'.format(
+                review.linked_response_version, review.user.email,
+                'submitted' if review.is_submitted else 'not submitted'))
 
 
 @app.cli.command('seed-jaisd-demo')
@@ -285,6 +335,7 @@ def seed_jaisd_demo(org_domain, reset):
     _role(event, users['editor'], 'admin')
     _role(event, users['subeditor'], 'submissions-editor')
     _role(event, users['reviewer'], 'reviewer')
+    _role(event, users['reviewer2'], 'reviewer')
 
     if reset:
         _reset(event)
@@ -294,10 +345,10 @@ def seed_jaisd_demo(org_domain, reset):
         author = users[role]
         if FormResponse.query.filter_by(form_id=paper_form.id, user_id=author.id).first():
             continue
-        for submissions in papers:
+        for index, submissions in enumerate(papers):
             paper = _paper(paper_form, questions, author, submissions, now)
-            if submissions:
-                _review_assignment(review_form, users['reviewer'], paper)
+            for reviewer, version, days_ago, score, comments in REVIEWS.get((role, index), []):
+                _review(review_form, users[reviewer], paper, version, days_ago, score, comments, now)
         if decision is not None:
             outcome = Outcome(event.id, author.id, decision, users['editor'].id)
             outcome.timestamp = now - timedelta(days=1)

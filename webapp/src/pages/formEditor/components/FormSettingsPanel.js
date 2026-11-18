@@ -125,6 +125,12 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
                 onChange={(v) => handleSettingsChange('num_reviews_required', v)}
                 t={t}
               />
+              <ToggleRow
+                checked={form.settings.review_each_version || false}
+                onChange={(v) => handleSettingsChange('review_each_version', v)}
+                title={t('Start a new review round for each version')}
+                description={t('When an applicant resubmits with changes, reviewers are assigned again and read the version they were assigned. Reviews of earlier versions are kept as history.')}
+              />
             </section>
           )}
 
