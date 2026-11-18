@@ -236,6 +236,36 @@ class EventStatus extends Component {
           this.props.t("Please keep an eye out for further communication."),
         shortText: this.props.t("Waitlist"),
       };
+    } else if (event.status.outcome_status === "ACCEPT_W_REVISION") {
+      return {
+        title: this.props.t("Accepted with Minor Revision"),
+        titleClass: "text-success",
+        longText: this.props.t(
+          "Your submission to {{event}} has been accepted with minor revision. Please keep an eye out for further communication.",
+          { event: event.name }
+        ),
+        shortText: this.props.t("Accepted with Minor Revision"),
+      };
+    } else if (event.status.outcome_status === "REJECT_W_ENCOURAGEMENT") {
+      return {
+        title: this.props.t("Rejected with Encouragement to Resubmit"),
+        titleClass: "text-warning",
+        longText: this.props.t(
+          "Your submission to {{event}} was not accepted, but you are encouraged to revise and resubmit it.",
+          { event: event.name }
+        ),
+        shortText: this.props.t("Rejected with Encouragement to Resubmit"),
+      };
+    } else if (event.status.outcome_status === "REVIEW") {
+      return {
+        title: this.props.t("In Review"),
+        titleClass: "text-warning",
+        longText: this.props.t(
+          "Your submission to {{event}} is in review. We will get back to you as soon as a decision has been made.",
+          { event: event.name }
+        ),
+        shortText: this.props.t("In Review"),
+      };
     } else {
       return this.unknownStatus("outcome status", event.status.outcome_status);
     }
