@@ -4,6 +4,7 @@ from app.forms.decision_options import validate_decision_options
 from app.forms.models import Form
 from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 from app.outcome.models import Outcome
+from app.outbox.models import OutboxMessage
 
 
 class DecisionOptionsTest(PaperDecisionTestCase):
@@ -19,6 +20,8 @@ class DecisionOptionsTest(PaperDecisionTestCase):
         self.assertIsNone(validate_decision_options({'decision_options': ['ACCEPTED', 'ACCEPT_W_REVISION']}))
         self.assertIsNotNone(validate_decision_options({'decision_options': 'ACCEPTED'}))
         self.assertIsNotNone(validate_decision_options({'decision_options': ['MAYBE']}))
+        self.assertIsNotNone(validate_decision_options({'decision_options': ['REVIEW']}))
+        self.assertIsNotNone(validate_decision_options({'decision_options': [1]}))
 
     def test_form_update_rejects_unknown_decisions(self):
         self.seed_static_data()
@@ -48,3 +51,23 @@ class DecisionOptionsTest(PaperDecisionTestCase):
         self.assertEqual([o.status.name for o in outcomes], ['ACCEPT_W_REVISION', 'ACCEPTED'])
         self.assertEqual([o.latest for o in outcomes], [False, True])
         self.assertEqual(self._decision(self.paper_id)[1]['status'], 'ACCEPTED')
+
+    def test_form_create_rejects_unknown_decisions(self):
+        self.seed_static_data()
+        status, _ = self._json('post', '/api/v1/forms?event_id={}'.format(self.event_id), self.admin_headers,
+                               {'name': {'en': 'Papers'}, 'settings': {'decision_options': ['REVIEW']}})
+        self.assertEqual(status, 400)
+
+    def test_rerecording_the_same_rejection_sends_one_email(self):
+        self.seed_static_data()
+        self.add_email_template('outcome-rejected', subject='rejected')
+        self._decide('REJECTED', self.paper_id)
+        self._decide('REJECTED', self.paper_id)
+        self.assertEqual(db.session.query(OutboxMessage).filter_by(subject='rejected').count(), 1)
+
+    def test_changing_an_acceptance_back_to_a_revision_reopens_review(self):
+        self.seed_static_data()
+        self._decide('ACCEPTED', self.paper_id)
+        self.assertEqual(self._unallocated(), 0)
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self.assertEqual(self._unallocated(), 1)

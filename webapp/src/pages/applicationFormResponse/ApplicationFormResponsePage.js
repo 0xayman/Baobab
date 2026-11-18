@@ -34,8 +34,7 @@ const DECISION_LABELS = {
   ACCEPT_W_REVISION: 'Accept with Minor Revision',
   REJECT_W_ENCOURAGEMENT: 'Reject with Encouragement to Resubmit',
   REJECTED: 'Reject',
-  WAITLIST: 'Waitlist',
-  REVIEW: 'In Review'
+  WAITLIST: 'Waitlist'
 };
 
 // The form's decision_options setting when it has one, else the event type's.
@@ -318,7 +317,7 @@ class ApplicationFormResponsePage extends Component {
         )}
         {decided && !changingDecision ? null : outcomeOptions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {outcomeOptions.map(opt => (
+            {outcomeOptions.filter(opt => !decided || opt.value !== outcome.status).map(opt => (
               <button
                 key={opt.value}
                 onClick={() => this.onAssignOutcome(opt.value)}
@@ -458,7 +457,9 @@ class ApplicationFormResponsePage extends Component {
 
   onResponseLoad = (response, form, reloadData) => {
     this._reloadData = reloadData;
+    const samePaper = this._currentResponse && this._currentResponse.id === response.id;
     this._currentResponse = response;
+    if (!samePaper) this.setState({ outcome: null, changingDecision: false });
     this.loadAdminData(response);
   };
 

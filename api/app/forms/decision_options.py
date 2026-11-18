@@ -5,6 +5,9 @@ from app.outcome.models import Status
 
 SETTING = 'decision_options'
 
+# REVIEW ("in review") is the state before a decision, not a decision.
+DECISIONS = [name for name in Status.__members__ if name != Status.REVIEW.name]
+
 
 def validate_decision_options(settings):
     """An error message if decision_options in `settings` is malformed, else None."""
@@ -13,8 +16,8 @@ def validate_decision_options(settings):
     options = settings.get(SETTING)
     if options is None:
         return None
-    if not isinstance(options, list) or not all(isinstance(o, str) and o in Status.__members__ for o in options):
-        return 'settings.{} must be a list of decisions, from: {}'.format(SETTING, ', '.join(Status.__members__))
+    if not isinstance(options, list) or not all(isinstance(o, str) and o in DECISIONS for o in options):
+        return 'settings.{} must be a list of decisions, from: {}'.format(SETTING, ', '.join(DECISIONS))
     return None
 
 
