@@ -17,6 +17,14 @@ def snapshot_answers(response):
     return [{'question_id': a.question_id, 'value': a.value} for a in answers]
 
 
+def serialize_version(version):
+    return {
+        'version': version.version,
+        'submitted_timestamp': version.submitted_timestamp.isoformat(),
+        'answers': version.answers,
+    }
+
+
 def latest_version(response_id):
     return (db.session.query(FormResponseVersion)
             .filter_by(form_response_id=response_id)

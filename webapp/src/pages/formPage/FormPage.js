@@ -7,6 +7,7 @@ import { formResponseService } from '../../services/formResponse';
 import history from '../../History';
 import { resolveContentLanguage } from '../../utils/eventLanguages';
 import { ConfirmModal } from '../../components/Modal';
+import ResponseVersions from '../../components/form/ResponseVersions';
 
 /**
  * FormPage - Main page for responding to forms
@@ -21,7 +22,7 @@ const FormPage = (props) => {
   const [form, setForm] = useState(null);
   const [responses, setResponses] = useState([]);
   const [currentResponse, setCurrentResponse] = useState(null);
-  const [view, setView] = useState('loading'); // loading, list, form
+  const [view, setView] = useState('loading'); // loading, list, form, versions
   const [error, setError] = useState(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [confirmWithdrawVisible, setConfirmWithdrawVisible] = useState(false);
@@ -98,6 +99,21 @@ const FormPage = (props) => {
   const handleEditResponse = (response) => {
     setCurrentResponse(response);
     setView('form');
+  };
+
+  // Show a submitted response's earlier versions, read-only.
+  const handleViewVersions = (response) => {
+    setCurrentResponse(response);
+    setSubmitSuccess(false);
+    setView('versions');
+  };
+
+  const handleBackFromVersions = () => {
+    if (form && form.multiple_responses) {
+      setView('list');
+    } else {
+      setSubmitSuccess(true);
+    }
   };
 
   // Handle form submission (both draft and final submit)
@@ -284,6 +300,12 @@ const FormPage = (props) => {
                         {t('Withdrawn')}
                       </span>
                     )}
+                    {response.version > 1 && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-high text-foreground">
+                        <i className="fas fa-history text-xs"></i>
+                        {t('Version {{number}}', { number: response.version })}
+                      </span>
+                    )}
                   </div>
                   
                   <div className="flex gap-4 text-xs text-muted-foreground flex-wrap">
@@ -305,6 +327,15 @@ const FormPage = (props) => {
                 </div>
 
                 <div className="flex gap-2 w-full md:w-auto">
+                  {response.version > 1 && (
+                    <button
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors bg-surface-high text-foreground hover:bg-surface-high/80 border border-border w-full md:w-auto"
+                      onClick={() => handleViewVersions(response)}
+                    >
+                      <i className="fas fa-history"></i>
+                      {t('Earlier versions')}
+                    </button>
+                  )}
                   {!response.is_submitted && !isWithdrawn && (
                     <button
                       className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm w-full md:w-auto"
@@ -369,6 +400,15 @@ const FormPage = (props) => {
               >
                 <i className="fas fa-list"></i>
                 {t('View My Responses')}
+              </button>
+            )}
+            {!form.multiple_responses && currentResponse && currentResponse.version > 1 && (
+              <button
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors bg-surface-high text-foreground hover:bg-surface-high/80 border border-border"
+                onClick={() => handleViewVersions(currentResponse)}
+              >
+                <i className="fas fa-history"></i>
+                {t('Earlier versions')}
               </button>
             )}
             {allowEdits && !form.multiple_responses && (
@@ -465,6 +505,30 @@ const FormPage = (props) => {
   return (
     <div className="w-full max-w-5xl mx-auto pt-6">
       {view === 'list' && renderResponseList()}
+
+      {view === 'versions' && form && currentResponse && (
+        <div className="w-full max-w-4xl mx-auto px-4">
+          <div className="bg-white rounded-2xl shadow-sm border border-border p-8 space-y-6 text-left">
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                onClick={handleBackFromVersions}
+                className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              >
+                ← {t('Back')}
+              </button>
+              <h1 className="font-heading text-2xl font-bold text-foreground">
+                {formName || t('Form Responses')}
+              </h1>
+            </div>
+            <ResponseVersions
+              formId={formId}
+              response={currentResponse}
+              form={form}
+              language={contentLanguage}
+            />
+          </div>
+        </div>
+      )}
 
       {view === 'form' && isApplicationForm && currentResponse && currentResponse.is_withdrawn && (
         <div className="mx-4 mb-2 flex items-center gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm text-left">
