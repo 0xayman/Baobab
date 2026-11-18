@@ -3,6 +3,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import aliased
 
 from app import db
+from app.forms import review_rounds
 from app.forms.models import FormResponse
 from app.forms.system import review_setting
 from app.invitedGuest.models import InvitedGuest
@@ -44,10 +45,12 @@ def count_unallocated_reviews(review_form, tag_ids=()):
         return 0
 
     assignment_counts = dict(
-        db.session.query(FormResponse.linked_response_id, func.count(FormResponse.id))
-        .filter(FormResponse.form_id == review_form.id,
-                FormResponse.linked_response_id.in_(application_ids),
-                FormResponse.is_withdrawn == False)  # noqa: E712
+        review_rounds.current_round(
+            db.session.query(FormResponse.linked_response_id, func.count(FormResponse.id))
+            .filter(FormResponse.form_id == review_form.id,
+                    FormResponse.linked_response_id.in_(application_ids),
+                    FormResponse.is_withdrawn == False),  # noqa: E712
+            review_form)
         .group_by(FormResponse.linked_response_id)
         .all()
     )
@@ -67,10 +70,12 @@ def _unfinished_reviews_of_live_applications(reviews):
 def review_stats(review_form):
     if review_form is None:
         return {'required': 0, 'completed': 0, 'incomplete': 0, 'unallocated': 0, 'timeseries': []}
-    reviews = db.session.query(FormResponse).filter(
-        FormResponse.form_id == review_form.id,
-        FormResponse.is_withdrawn == False,  # noqa: E712
-    )
+    reviews = review_rounds.current_round(
+        db.session.query(FormResponse).filter(
+            FormResponse.form_id == review_form.id,
+            FormResponse.is_withdrawn == False,  # noqa: E712
+        ),
+        review_form)
     completed = reviews.filter(FormResponse.is_submitted == True)  # noqa: E712
     return {
         'required': review_setting(review_form, 'num_reviews_required'),

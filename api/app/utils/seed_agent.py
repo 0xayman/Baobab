@@ -180,7 +180,8 @@ def _review_assignment(review_form, reviewer, application):
     # see FormReviewAssignmentAPI.
     if not FormResponse.query.filter_by(form_id=review_form.id, user_id=reviewer.id,
                                         linked_response_id=application.id).first():
-        db.session.add(FormResponse(review_form.id, reviewer.id, linked_response_id=application.id))
+        db.session.add(FormResponse(review_form.id, reviewer.id, linked_response_id=application.id,
+                                    linked_response_version=application.version))
 
 
 @app.cli.command('seed-agent')

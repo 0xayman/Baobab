@@ -12,7 +12,8 @@ SEEDED_STATE = {
     'paper_versions': [0, 1, 1, 2, 3],
     'stored_versions': 7,
     'decisions': ['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REVIEW'],
-    'review_assignments': 4,
+    # (version reviewed, submitted) for every review, across the four papers.
+    'reviews': [(1, False), (1, True), (1, True), (1, True), (2, False), (2, False), (3, False)],
 }
 
 
@@ -35,9 +36,11 @@ class SeedJaisdDemoCommandTest(ApiTestCase):
         papers = FormResponse.query.filter_by(form_id=paper_form.id).all()
         return {
             'paper_versions': sorted(p.version for p in papers),
-            'stored_versions': FormResponseVersion.query.count(),
+            'stored_versions': FormResponseVersion.query.filter(
+                FormResponseVersion.form_response_id.in_([p.id for p in papers])).count(),
             'decisions': sorted(o.status.name for o in Outcome.query.filter_by(event_id=event.id)),
-            'review_assignments': FormResponse.query.filter_by(form_id=review_form.id).count(),
+            'reviews': sorted((r.linked_response_version, r.is_submitted)
+                              for r in FormResponse.query.filter_by(form_id=review_form.id)),
         }
 
     def test_seeds_a_journal_with_versions_and_decisions(self):
@@ -53,10 +56,15 @@ class SeedJaisdDemoCommandTest(ApiTestCase):
         users = {role: AppUser.query.filter_by(email=email).one()
                  for role, (email, _, _) in ACCOUNTS.items()}
         roles = {(r.user_id, r.role) for r in EventRole.query.filter_by(event_id=event.id)}
-        self.assertEqual(roles, {(users['editor'].id, 'admin'), (users['reviewer'].id, 'reviewer')})
+        self.assertEqual(roles, {(users['editor'].id, 'admin'),
+                                 (users['subeditor'].id, 'submissions-editor'),
+                                 (users['reviewer'].id, 'reviewer'),
+                                 (users['reviewer2'].id, 'reviewer')})
 
         paper_form = Form.query.filter_by(event_id=event.id, form_type='application').one()
         self.assertTrue(paper_form.multiple_responses)
+        review_form = Form.query.filter_by(event_id=event.id, form_type='review').one()
+        self.assertTrue(review_form.settings['review_each_version'])
         self.assertEqual(self.state(), SEEDED_STATE)
         self.assertIn('v3', result.output)
 

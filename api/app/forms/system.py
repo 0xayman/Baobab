@@ -20,6 +20,7 @@ REVIEW_SETTING_DEFAULTS = {
     'num_optional_reviews': 0,
     'drop_optional_question_id': None,
     'drop_optional_agreement_values': None,
+    'review_each_version': False,
 }
 
 
@@ -31,6 +32,9 @@ def validate_review_settings(settings):
     # bool is a subclass of int, so it has to be excluded explicitly.
     if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
         return 'settings.num_reviews_required must be a whole number of at least 1'
+    each_version = settings.get('review_each_version')
+    if each_version is not None and not isinstance(each_version, bool):
+        return 'settings.review_each_version must be true or false'
     return None
 
 

@@ -598,6 +598,8 @@ class FormResponse(db.Model):
     # For linked forms
     linked_response_id = db.Column(db.Integer(), 
                               db.ForeignKey('form_response.id'), nullable=True)
+    # For reviews: the version of the linked response that this review covers.
+    linked_response_version = db.Column(db.Integer(), nullable=True)
 
     # Relationships
     form = db.relationship('Form', back_populates='responses', foreign_keys=[form_id], lazy='select')
@@ -623,12 +625,14 @@ class FormResponse(db.Model):
         db.Index('idx_submitted_responses', 'form_id', 'is_submitted'),
     )
     
-    def __init__(self, form_id, user_id, language='en', parent_response_id=None , linked_response_id=None):
+    def __init__(self, form_id, user_id, language='en', parent_response_id=None , linked_response_id=None,
+                 linked_response_version=None):
         self.form_id = form_id
         self.user_id = user_id
         self.language = language
         self.parent_response_id = parent_response_id
         self.linked_response_id = linked_response_id
+        self.linked_response_version = linked_response_version
         self.is_submitted = False
         self.is_withdrawn = False
         self.started_timestamp = datetime.now()
