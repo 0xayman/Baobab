@@ -28,6 +28,25 @@ const OUTCOME_OPTIONS = {
   ]
 };
 
+// Button and badge wording for every decision a form can offer.
+const DECISION_LABELS = {
+  ACCEPTED: 'Accept',
+  ACCEPT_W_REVISION: 'Accept with Minor Revision',
+  REJECT_W_ENCOURAGEMENT: 'Reject with Encouragement to Resubmit',
+  REJECTED: 'Reject',
+  WAITLIST: 'Waitlist',
+  REVIEW: 'In Review'
+};
+
+// The form's decision_options setting when it has one, else the event type's.
+function decisionOptions(form, eventType) {
+  const options = form && form.settings && form.settings.decision_options;
+  if (options && options.length > 0) {
+    return options.map(value => ({ value, label: DECISION_LABELS[value] || value }));
+  }
+  return OUTCOME_OPTIONS[eventType] || [];
+}
+
 function outcomeVariant(status) {
   if (status === 'ACCEPTED') return 'bg-green-50 text-green-700 border-green-200';
   if (status === 'REJECTED') return 'bg-error/10 text-error border-error/20';
@@ -52,6 +71,7 @@ class ApplicationFormResponsePage extends Component {
       reviewerSuccess: false,
       assigningReviewer: false,
       expandedReviewer: null,
+      changingDecision: false,
     };
   }
 
@@ -126,7 +146,7 @@ class ApplicationFormResponsePage extends Component {
     const responseId = this._currentResponse && this._currentResponse.id;
     outcomeService.assignOutcome(userId, event.id, outcomeValue, responseId)
       .then(res => {
-        if (res.status === 201) this.setState({ outcome: res.outcome });
+        if (res.status === 201) this.setState({ outcome: res.outcome, changingDecision: false });
         else this.setState({ error: res.error });
       });
   };
@@ -263,26 +283,40 @@ class ApplicationFormResponsePage extends Component {
     );
   }
 
-  renderOutcomePanel(response, t) {
+  renderOutcomePanel(response, form, t) {
     const eventType = this.props.event && this.props.event.event_type;
-    const outcomeOptions = OUTCOME_OPTIONS[eventType] || [];
-    const { outcome } = this.state;
+    const outcomeOptions = decisionOptions(form, eventType);
+    const { outcome, changingDecision } = this.state;
+    const decided = outcome && outcome.status && outcome.status !== 'REVIEW';
 
     if (!response.is_submitted || response.is_withdrawn) return null;
 
     return (
       <div className="bg-white rounded-2xl shadow-sm border border-border p-5 space-y-3">
         <h3 className="font-bold text-sm text-foreground">{t('Outcome')}</h3>
-        {outcome && outcome.status && outcome.status !== 'REVIEW' ? (
+        {decided && (
           <div className="space-y-2">
             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${outcomeVariant(outcome.status)}`}>
-              {outcome.status}
+              {t(DECISION_LABELS[outcome.status] || outcome.status)}
             </span>
             {outcome.timestamp && (
-              <p className="text-xs text-muted-foreground">{moment(outcome.timestamp).format('D MMM YYYY, H:mm')}</p>
+              <p className="text-xs text-muted-foreground">
+                {moment(outcome.timestamp).format('D MMM YYYY, H:mm')}
+                {outcome.form_response_version ? ` · ${t('Version {{number}}', { number: outcome.form_response_version })}` : ''}
+              </p>
+            )}
+            {!changingDecision && outcomeOptions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => this.setState({ changingDecision: true })}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                {t('Change decision')}
+              </button>
             )}
           </div>
-        ) : outcomeOptions.length > 0 ? (
+        )}
+        {decided && !changingDecision ? null : outcomeOptions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {outcomeOptions.map(opt => (
               <button
@@ -293,6 +327,15 @@ class ApplicationFormResponsePage extends Component {
                 {t(opt.label)}
               </button>
             ))}
+            {changingDecision && (
+              <button
+                type="button"
+                onClick={() => this.setState({ changingDecision: false })}
+                className="px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:underline"
+              >
+                {t('Cancel')}
+              </button>
+            )}
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">{t('No outcome options configured for this event type.')}</p>
@@ -431,7 +474,7 @@ class ApplicationFormResponsePage extends Component {
         )}
         {isEventAdmin(this.props.user, this.props.event) && this.renderStatusPanel(response, t)}
         {this.renderTagsPanel(response, t)}
-        {this.renderOutcomePanel(response, t)}
+        {this.renderOutcomePanel(response, form, t)}
         {this.renderReviewersPanel(t)}
       </>
     );
