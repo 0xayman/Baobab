@@ -1282,6 +1282,29 @@ class FormResponseSubmitAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
+class FormResponseVersionsAPI(restful.Resource):
+    """A response's stored versions, oldest first. Readable by the response's
+    owner and by anyone who may read the form's responses."""
+
+    @auth_required
+    def get(self, form_id, response_id):
+        try:
+            response = db.session.query(FormResponse).filter_by(
+                id=response_id, form_id=form_id
+            ).first()
+            if not response:
+                return _error('Response not found', 404)
+            if (response.user_id != g.current_user['id']
+                    and not can_view_form_responses(response.form)):
+                return errors.FORBIDDEN
+            return [form_versions.serialize_version(v) for v in response.versions], 200
+
+        except Exception as e:
+            LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")
+            LOGGER.error(traceback.format_exc())
+            return errors.DB_NOT_AVAILABLE
+
+
 class FormResponseWithdrawAPI(restful.Resource):
     """Withdraw form response"""
     

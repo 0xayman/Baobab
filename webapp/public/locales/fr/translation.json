@@ -1886,5 +1886,12 @@
     "Markdown is supported.": "Le Markdown est pris en charge.",
     "Formatting": "Mise en forme",
     "Submissions": "Soumissions",
-    "Submissions Editor": "Éditeur des soumissions"
+    "Submissions Editor": "Éditeur des soumissions",
+    "Version": "Version",
+    "Current answers": "Réponses actuelles",
+    "Version {{number}}, submitted {{date}}": "Version {{number}}, soumise le {{date}}",
+    "Earlier versions could not be loaded.": "Les versions précédentes n'ont pas pu être chargées.",
+    "You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.": "Vous consultez la version {{number}} sur {{total}}, soumise le {{date}}. Elle est en lecture seule.",
+    "Version {{number}}": "Version {{number}}",
+    "Earlier versions": "Versions précédentes"
 }
