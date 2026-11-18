@@ -6,6 +6,20 @@ import { formServices } from '../../../services/form/form.service';
 // when the setting has never been saved.
 const DEFAULT_REVIEWS_REQUIRED = 3;
 
+// The event roles notify_roles_on_submit accepts; matches EVENT_ROLES in
+// api/app/forms/notifications.py. Labels are translation keys.
+const NOTIFY_ROLES = [
+  { role: 'admin', label: 'Event Admin' },
+  { role: 'submissions-editor', label: 'Submissions Editor' },
+  { role: 'reviewer', label: 'Reviewer' },
+  { role: 'form-viewer', label: 'Form Response Viewer' },
+  { role: 'registration-admin', label: 'Registration Admin' },
+  { role: 'registration-volunteer', label: 'Registration Volunteer' },
+  { role: 'treasurer', label: 'Event Treasurer' },
+  { role: 'programme-editor', label: 'Programme Editor' },
+  { role: 'comms-officer', label: 'Comms Officer' },
+];
+
 const ReviewsRequiredField = ({ value, onChange, t }) => {
   // Held as text so the field can be cleared while typing; only a whole number
   // of at least 1 is written back to the form.
@@ -148,6 +162,31 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
               title={t('Allow editing after submission')}
               description={t('Users can edit their responses after submitting. If disabled, responses cannot be edited once submitted.')}
             />
+          </section>
+
+          <section className="mb-8">
+            <h3 className={sectionHeadingCls}>{t('Notifications')}</h3>
+            <p className="text-sm text-muted-foreground mb-3">
+              {t('Email the people with these event roles whenever someone submits a response to this form, including a new version.')}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {NOTIFY_ROLES.map(({ role, label }) => {
+                const selected = form.settings.notify_roles_on_submit || [];
+                return (
+                  <label key={role} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(role)}
+                      onChange={(e) => handleSettingsChange(
+                        'notify_roles_on_submit',
+                        e.target.checked ? [...selected, role] : selected.filter(r => r !== role)
+                      )}
+                    />
+                    {t(label)}
+                  </label>
+                );
+              })}
+            </div>
           </section>
 
           <section className="mb-8">

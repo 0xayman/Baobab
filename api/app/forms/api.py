@@ -23,6 +23,7 @@ from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
 from app.forms import versions as form_versions
+from app.forms import notifications as form_notifications
 from app.forms import review_rounds
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
@@ -46,7 +47,9 @@ from app.utils.language import translation_for, user_language_for_event
 
 def _settings_error(settings):
     """An error message if form `settings` are malformed, else None."""
-    return validate_linked_display(settings) or form_system.validate_review_settings(settings)
+    return (validate_linked_display(settings)
+            or form_system.validate_review_settings(settings)
+            or form_notifications.validate_notify_roles(settings))
 
 
 def serialize_form(form, language='en', include_inactive=False):

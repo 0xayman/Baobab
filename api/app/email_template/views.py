@@ -539,6 +539,42 @@ class ReviewAssignmentView(View):
         return {'count': count, 'url': ctx.event_url(ctx.event, 'reviewlist')}
 
 
+class SubmissionView(View):
+    """Built from a submitted FormResponse, for the staff a form notifies."""
+    label = _text('Submission', 'Soumission')
+    fields = {
+        'form_name': Field(STRING, _text('Name of the form', 'Nom du formulaire'), 'Paper submission'),
+        'submitter': Field(PersonView, _text('The person who submitted', 'La personne qui a soumis')),
+        'title': Field(STRING, _text('Title of the paper, if the form has one (for a review, the title of '
+                                     'the paper reviewed)',
+                                     "Titre de l'article, si le formulaire en a un (pour une évaluation, "
+                                     "le titre de l'article évalué)"),
+                       'Mapping flood risk from radar images'),
+        'version': Field(NUMBER, _text('Version number of this submission', 'Numéro de version de cette soumission'),
+                         2),
+        'is_resubmission': Field(BOOLEAN, _text('Whether an earlier version was submitted before',
+                                                'Si une version antérieure a déjà été soumise'), True),
+        'url': Field(URL, _text('Link to the response', 'Lien vers la réponse'),
+                     'https://baobab.deeplearningindaba.com/jaisd/form-responses/3/7'),
+    }
+
+    @classmethod
+    def values(cls, response, ctx):
+        from app.forms.review_serializers import identifiers
+        form = response.form
+        name = translation_for(form, ctx.language)
+        paper = response.linked_response if response.linked_response_id else response
+        titles = identifiers(paper, ctx.language) if paper is not None else []
+        return {
+            'form_name': name.name if name else '',
+            'submitter': response.user,
+            'title': titles[0]['value'] if titles else '',
+            'version': response.version,
+            'is_resubmission': response.version > 1,
+            'url': ctx.event_url(form.event, 'form-responses/{}/{}'.format(form.id, response.id)),
+        }
+
+
 # --------------------------------------------------------------------------- guests / attendance
 
 class GuestView(View):

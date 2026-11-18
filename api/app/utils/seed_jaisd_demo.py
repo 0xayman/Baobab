@@ -209,6 +209,15 @@ def _forms(event, created_by):
     return paper_form, review_form, questions
 
 
+def _notify_editors(paper_form, review_form):
+    """Admins and submissions editors are emailed when a paper is submitted,
+    and submissions editors when a review is."""
+    paper_form.settings = dict(paper_form.settings or {},
+                               notify_roles_on_submit=['admin', 'submissions-editor'])
+    review_form.settings = dict(review_form.settings or {},
+                                notify_roles_on_submit=['submissions-editor'])
+
+
 def _set_answers(response, questions, values):
     existing = {a.question_id: a for a in response.answers if a.is_active}
     for key, value in values.items():
@@ -331,6 +340,7 @@ def seed_jaisd_demo(org_domain, reset):
     users = {role: _user(org.id, role, password) for role in ACCOUNTS}
     event = _event(org.id)
     paper_form, review_form, questions = _forms(event, users['editor'])
+    _notify_editors(paper_form, review_form)
 
     _role(event, users['editor'], 'admin')
     _role(event, users['subeditor'], 'submissions-editor')
