@@ -9,6 +9,7 @@ import TagSelectorDialog from '../../components/TagSelectorDialog';
 import FormTextBox from '../../components/form/FormTextBox';
 import moment from 'moment';
 import { formatUserName } from "../../utils/userName";
+import { isEventAdmin } from "../../utils/user";
 
 const OUTCOME_OPTIONS = {
   JOURNAL: [
@@ -427,7 +428,7 @@ class ApplicationFormResponsePage extends Component {
             {this.state.error}
           </div>
         )}
-        {this.renderStatusPanel(response, t)}
+        {isEventAdmin(this.props.user, this.props.event) && this.renderStatusPanel(response, t)}
         {this.renderTagsPanel(response, t)}
         {this.renderOutcomePanel(response, t)}
         {this.renderReviewersPanel(t)}

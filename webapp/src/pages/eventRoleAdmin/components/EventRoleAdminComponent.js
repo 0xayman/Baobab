@@ -140,6 +140,7 @@ class EventRoleAdminComponent extends Component {
                             <option value="programme-editor">{this.props.t("Programme Editor")}</option>
                             <option value="comms-officer">{this.props.t("Comms Officer")}</option>
                             <option value="form-viewer">{this.props.t("Form Response Viewer")}</option>
+                            <option value="submissions-editor">{this.props.t("Submissions Editor")}</option>
                         </select>
                     </div>
                     <div className="pt-2">

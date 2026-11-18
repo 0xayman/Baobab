@@ -42,7 +42,7 @@ import FormResponseDetail from "../formResponseDetail";
 import ApplicationFormResponsePage from "../applicationFormResponse";
 import FormConfigPage from "../formConfig";
 import FormResponsesPage from "../formResponses";
-import { isEventAdmin } from "../../utils/user";
+import { isSubmissionsEditor } from "../../utils/user";
 import { withTranslation, useTranslation } from 'react-i18next';
 import { useInstall } from '../../context/InstallContext';
 import { isPushSupported, getNotificationPermission, registerPushSubscription } from '../../utils/push';
@@ -569,7 +569,7 @@ class EventHome extends Component {
           exact
           path={`${match.path}/reviewDashboard`}
           render={(props) => event.uses_new_forms
-            ? <ReviewDashboardPage {...props} event={event} />
+            ? <ReviewDashboardPage {...props} event={event} user={this.props.user} />
             : <ReviewDashboard {...props} event={event} user={this.props.user}/>}
         />
         <Route
@@ -849,8 +849,9 @@ class EventHome extends Component {
           render={(props) => {
             const formId = parseInt(props.match.params.formId, 10);
             // Viewers get the plain read-only detail: the application page
-            // carries admin actions (status, outcome, tags, reviewers).
-            if (event && event.application_form_id === formId && isEventAdmin(this.props.user, event)) {
+            // carries the outcome, tags and reviewers panels for admins and
+            // submissions editors, and the status panel for admins.
+            if (event && event.application_form_id === formId && isSubmissionsEditor(this.props.user, event)) {
               return (
                 <ApplicationFormResponsePage
                   {...props}

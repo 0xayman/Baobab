@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { reviewService } from "../../services/reviews/review.service";
 import { resolveContentLanguage } from "../../utils/eventLanguages";
+import { isEventAdmin } from "../../utils/user";
 import { Button } from "../../components/ui/button";
 import {
   STATUS, ReviewStatusBadge, identifierText, personName, formatScore, formatDate, ProgressBar, PageMessage, Pager, Spinner,
@@ -260,7 +261,7 @@ function ReviewersTable({ reviewers, search, t }) {
 }
 
 /** Organisers' view of reviewing: scores per application, every review, and reviewer progress. */
-export default function ReviewDashboardPage({ event }) {
+export default function ReviewDashboardPage({ event, user }) {
   const { t, i18n } = useTranslation();
   const language = resolveContentLanguage(event, i18n.language);
   const [stages, setStages] = useState(null);
@@ -313,7 +314,9 @@ export default function ReviewDashboardPage({ event }) {
     return (
       <PageMessage icon="fa-clipboard-check" title={t('Review Dashboard')}>
         {t('No review form has been created for this event yet.')}{' '}
-        <Link to={`/${event.key}/formConfig`} className="font-semibold text-action hover:underline">{t('Form Configuration')}</Link>
+        {isEventAdmin(user, event) && (
+          <Link to={`/${event.key}/formConfig`} className="font-semibold text-action hover:underline">{t('Form Configuration')}</Link>
+        )}
       </PageMessage>
     );
   }
@@ -345,7 +348,7 @@ export default function ReviewDashboardPage({ event }) {
                 </option>
               ))}
             </select>
-            {selectedStage && !selectedStage.is_active && (
+            {selectedStage && !selectedStage.is_active && isEventAdmin(user, event) && (
               <Button size="sm" variant="secondary" disabled={switchingStage} onClick={() => makeActive(selectedStage.stage)}>
                 {t('Make this the active stage')}
               </Button>
