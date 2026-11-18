@@ -16,6 +16,7 @@ from app.events.models import Event, EventRole, EventType
 from app.forms.models import (Form, FormAnswer, FormQuestion, FormQuestionTranslation,
                               FormResponse, FormSection, FormSectionTranslation,
                               FormTranslation)
+from app.forms.versions import record_version
 from app.invitedGuest.models import InvitedGuest
 from app.organisation.models import Organisation
 from app.users.models import AppUser
@@ -169,6 +170,8 @@ def _submitted_application(app_form, applicant, questions):
     response.is_submitted = True
     response.submitted_timestamp = response.submitted_timestamp or datetime.now()
     response.is_withdrawn = False
+    db.session.flush()
+    record_version(response, response.submitted_timestamp)
     return response
 
 
