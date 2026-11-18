@@ -71,7 +71,7 @@ class ApplicationFormResponsePage extends Component {
 
     Promise.all([
       tagsService.getTagList(event.id),
-      outcomeService.getOutcome(event.id, response.user_id),
+      outcomeService.getOutcome(event.id, response.user_id, response.id),
       formResponseService.getResponseReviews(formId, responseId, event.id)
     ]).then(([tagsRes, outcomeRes, reviewsRes]) => {
       this.setState({
@@ -123,7 +123,8 @@ class ApplicationFormResponsePage extends Component {
   onAssignOutcome = (outcomeValue) => {
     const { event } = this.props;
     const userId = this._currentResponse && this._currentResponse.user_id;
-    outcomeService.assignOutcome(userId, event.id, outcomeValue)
+    const responseId = this._currentResponse && this._currentResponse.id;
+    outcomeService.assignOutcome(userId, event.id, outcomeValue, responseId)
       .then(res => {
         if (res.status === 201) this.setState({ outcome: res.outcome });
         else this.setState({ error: res.error });

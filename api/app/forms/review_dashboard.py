@@ -101,7 +101,9 @@ class ReviewDashboard:
             # towards the current round's figures.
             self._reviews = [r for r in self._reviews
                              if review_rounds.is_current(r, applications.get(r.linked_response_id))]
-        self._submitted_applications = [applications[i] for i in submitted_ids]
+        # Papers accepted or rejected (with rounds on) need no more reviews.
+        closed = review_rounds.closed_application_ids(review_form)
+        self._submitted_applications = [applications[i] for i in submitted_ids if i not in closed]
         self._applicants = {i: person(a.user) for i, a in applications.items()}
         self._identifiers = self._load_identifiers(application_ids)
 

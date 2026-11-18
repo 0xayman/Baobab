@@ -198,6 +198,7 @@ class OfferAPI(OfferMixin, restful.Resource):
             return errors.DUPLICATE_OFFER
 
         existing_outcome = outcome_repository.get_latest_by_user_for_event(user_id, event_id)
+        decided_paper = existing_outcome.form_response if existing_outcome else None
         if existing_outcome:
             if existing_outcome.status == Status.REJECTED:
                 return errors.CANDIDATE_REJECTED
@@ -221,6 +222,15 @@ class OfferAPI(OfferMixin, restful.Resource):
             Status.ACCEPTED,
             g.current_user['id']
         )
+        # The offer accepts the paper the latest decision was on, or else the
+        # person's submitted paper.
+        paper = decided_paper
+        if paper is None:
+            application_form = form_system.get_application_form(event_id)
+            paper = (form_system.get_submitted_response(application_form, user_id)
+                     if application_form is not None else None)
+        if paper is not None:
+            new_outcome.link_response(paper)
         outcome_repository.add(new_outcome)
 
         offer_entity = Offer(

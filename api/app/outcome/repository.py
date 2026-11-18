@@ -30,3 +30,11 @@ class OutcomeRepository():
         db.session.add(outcome)
 
     
+
+    @staticmethod
+    def get_latest_for_response(response_id):
+        """A paper's decision: the newest outcome linked to it."""
+        return (db.session.query(Outcome)
+                .filter_by(form_response_id=response_id)
+                .order_by(Outcome.timestamp.desc(), Outcome.id.desc())
+                .first())
