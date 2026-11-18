@@ -32,15 +32,19 @@ outcome_fields = {
 }
 
 
-def _response_for_outcome(response_id, user_id, event_id):
+def _response_for_outcome(response_id, user_id, event_id, to_decide=False):
     """The paper `response_id`, if it is `user_id`'s response to an application
-    form of `event_id`; else None."""
+    form of `event_id`; else None. A decision can only be recorded
+    (`to_decide`) on a submitted, not withdrawn paper."""
     response = db.session.query(FormResponse).get(response_id)
     if (response is None or response.user_id != user_id
             or response.form.event_id != event_id
             or response.form.form_type != form_system.APPLICATION):
         return None
+    if to_decide and (not response.is_submitted or response.is_withdrawn):
+        return None
     return response
+
 
 user_fields = {
     'id': fields.Integer,
@@ -113,7 +117,7 @@ class OutcomeAPI(restful.Resource):
 
         response = None
         if args['response_id'] is not None:
-            response = _response_for_outcome(args['response_id'], args['user_id'], event_id)
+            response = _response_for_outcome(args['response_id'], args['user_id'], event_id, to_decide=True)
             if response is None:
                 return errors.OUTCOME_RESPONSE_NOT_VALID
 

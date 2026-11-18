@@ -76,7 +76,29 @@ class PaperDecisionTest(PaperDecisionTestCase):
         self.assertEqual(self._decide('REJECTED', self.paper_id, event_id=other_event_id), 400)
 
         self.assertEqual(self._decide('REJECTED', 999999), 400)
+        status, _ = self._json('get', '/api/v1/outcome?event_id={}&user_id={}&response_id={}'.format(
+            self.event_id, other_id, self.paper_id), self.admin_headers)
+        self.assertEqual(status, 400)
         self.assertEqual(db.session.query(Outcome).count(), 0)
+
+    def test_no_decision_on_a_draft_or_withdrawn_paper(self):
+        self.seed_static_data()
+        paper = db.session.query(FormResponse).get(self.paper_id)
+        paper.is_submitted = False
+        paper.is_withdrawn = True
+        db.session.commit()
+        self.assertEqual(self._decide('ACCEPTED', self.paper_id), 400)
+        # Its earlier decision, if any, can still be read.
+        status, _ = self._decision(self.paper_id)
+        self.assertEqual(status, 404)
+
+    def test_the_persons_latest_flag_moves_to_the_newest_decision(self):
+        self.seed_static_data()
+        second_paper = self._submit_paper('Another paper')
+        self._decide('REJECTED', self.paper_id)
+        self._decide('ACCEPT_W_REVISION', second_paper)
+        latest = {o.form_response_id: o.latest for o in db.session.query(Outcome).all()}
+        self.assertEqual(latest, {self.paper_id: False, second_paper: True})
 
 
 class ClosedPapersTest(PaperDecisionTestCase):
@@ -103,6 +125,24 @@ class ClosedPapersTest(PaperDecisionTestCase):
         self._assign()
         self._decide('ACCEPT_W_REVISION', self.paper_id)
         self.assertEqual(len(self._queue(self.reviewer1_headers)['assignments']), 1)
+
+    def test_reject_with_encouragement_keeps_the_paper_in_review(self):
+        self.seed_static_data()
+        self._assign()
+        self._decide('REJECT_W_ENCOURAGEMENT', self.paper_id)
+        self.assertEqual(len(self._queue(self.reviewer1_headers)['assignments']), 1)
+
+    def test_closing_is_per_paper(self):
+        self.seed_static_data()
+        second_paper = self._submit_paper('Another paper')
+        self.assertEqual(self._unallocated(), 2)
+        self._decide('ACCEPTED', self.paper_id)
+        self.assertEqual(self._unallocated(), 1)
+        self.assertEqual(self._dashboard_counts()['applications'], 1)
+        status, data = self._bulk_assign('reviewer2@example.com')
+        self.assertEqual(data['reviews_assigned'], 1)
+        review = db.session.query(FormResponse).filter_by(form_id=self.review_form_id).one()
+        self.assertEqual(review.linked_response_id, second_paper)
 
     def test_a_later_decision_reopens_the_paper(self):
         self.seed_static_data()

@@ -22,6 +22,7 @@ class Outcome(db.Model):
     # on. Null for a decision on the person rather than a paper.
     form_response_id = db.Column(db.Integer(), db.ForeignKey('form_response.id', ondelete='SET NULL'),
                                  nullable=True)
+    __table_args__ = (db.Index('idx_outcome_form_response_id', 'form_response_id'),)
     form_response_version = db.Column(db.Integer(), nullable=True)
 
     event = db.relationship('Event', foreign_keys=[event_id])

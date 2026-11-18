@@ -129,7 +129,7 @@ OUTCOME_NOT_FOUND = (
 OUTCOME_STATUS_NOT_VALID = (
     {'message': 'Invalid outcome status specified'}, 400)
 OUTCOME_RESPONSE_NOT_VALID = (
-    {'message': "The response is not this person's submission to the event's application form"}, 400)
+    {'message': "The response is not this person's paper for the event, or is not submitted"}, 400)
 CANDIDATE_REJECTED = (
     {'message': 'The candidate has already been rejected for the event'}, 400)
 
