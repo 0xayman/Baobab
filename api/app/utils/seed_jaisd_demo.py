@@ -1,0 +1,304 @@
+"""`flask seed-jaisd-demo`: a journal with papers, versions and decisions, for
+looking at the journal workflow by hand.
+
+Creates one JOURNAL event in the organisation served at `localhost`, with a
+paper submission form that allows several papers per author, a linked review
+form, an editor, a reviewer and four authors whose papers are in different
+states. Every account gets the password in BAOBAB_TEST_PASSWORD.
+
+Safe to run repeatedly: an author who already has papers is left alone, so
+anything changed by hand in the portal survives, and the command ends by
+printing the current papers, versions and decisions. Pass --reset to delete
+the journal's papers, reviews and decisions and seed them again.
+"""
+import os
+from datetime import datetime, timedelta
+
+import click
+
+from app import app, db
+from app.events.models import Event, EventType
+from app.forms.models import Form, FormAnswer, FormResponse, FormResponseVersion
+from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY
+from app.forms.versions import record_version
+from app.organisation.models import Organisation
+from app.outcome.models import Outcome, Status
+from app.users.models import AppUser
+from app.utils.seed_agent import _questions, _review_assignment, _role, _translated
+
+EVENT_KEY = 'jaisd-demo'
+
+# role key -> (email, first name, last name)
+ACCOUNTS = {
+    'editor': ('jaisd-editor@baobab.test', 'Esi', 'Editor'),
+    'reviewer': ('jaisd-reviewer@baobab.test', 'Rudo', 'Reviewer'),
+    'author1': ('jaisd-author1@baobab.test', 'Amina', 'Osei'),
+    'author2': ('jaisd-author2@baobab.test', 'Tendai', 'Moyo'),
+    'author3': ('jaisd-author3@baobab.test', 'Fatou', 'Diallo'),
+    'author4': ('jaisd-author4@baobab.test', 'Kwame', 'Mensah'),
+}
+
+# key, type, en headline, fr headline, options, settings
+PAPER_QUESTIONS = [
+    (REVIEW_IDENTIFIER_KEY, 'short-text', 'Title', 'Titre', None, None),
+    ('abstract', 'long-text', 'Abstract', 'Résumé', None, None),
+    ('keywords', 'short-text', 'Keywords', 'Mots-clés', None, None),
+]
+
+REVIEW_QUESTIONS = [
+    ('score', 'numeric', 'Overall score (1-5)', 'Note globale (1-5)', None, {'weight': 1}),
+    ('comments', 'long-text', 'Comments for the editor', "Commentaires pour l'éditeur", None, None),
+]
+
+# One entry per author: the decision recorded for them (None for no decision)
+# and their papers. A paper is a list of submissions, oldest first, each
+# (days ago, answers by question key); an empty list is a draft that was never
+# submitted, whose answers come from DRAFT_ANSWERS.
+PAPERS = {
+    'author1': (Status.ACCEPT_W_REVISION, [[
+        (20, {
+            REVIEW_IDENTIFIER_KEY: 'Low-resource speech recognition for Akan',
+            'abstract': 'We train a speech recogniser for Akan from 40 hours of read speech '
+                        'and compare three acoustic models.',
+            'keywords': 'speech recognition, Akan, low-resource languages',
+        }),
+        (6, {
+            REVIEW_IDENTIFIER_KEY: 'Low-resource speech recognition for Akan and Ewe',
+            'abstract': 'We train speech recognisers for Akan and Ewe from 40 and 25 hours of '
+                        'read speech, compare three acoustic models and report word error '
+                        'rates on a new shared test set.',
+            'keywords': 'speech recognition, Akan, Ewe, low-resource languages',
+        }),
+    ]]),
+    'author2': (Status.REJECT_W_ENCOURAGEMENT, [[
+        (15, {
+            REVIEW_IDENTIFIER_KEY: 'Mobile-money transaction graphs for credit scoring',
+            'abstract': 'We build borrower features from mobile-money transaction graphs and '
+                        'test them on loans from one lender.',
+            'keywords': 'credit scoring, mobile money, graph features',
+        }),
+    ]]),
+    'author3': (Status.REVIEW, [[
+        (25, {
+            REVIEW_IDENTIFIER_KEY: 'Mapping flood risk from satellite images',
+            'abstract': 'A first study of flood mapping in the Niger delta from optical images.',
+            'keywords': 'flood mapping, remote sensing',
+        }),
+        (12, {
+            REVIEW_IDENTIFIER_KEY: 'Mapping flood risk from satellite images',
+            'abstract': 'We map floods in the Niger delta from optical and radar images and '
+                        'compare the maps with gauge readings from 2019 to 2023.',
+            'keywords': 'flood mapping, remote sensing, radar',
+        }),
+        (3, {
+            REVIEW_IDENTIFIER_KEY: 'Mapping flood risk in the Niger delta from radar images',
+            'abstract': 'We map floods in the Niger delta from radar images, which see through '
+                        'cloud, and compare the maps with gauge readings from 2019 to 2023.',
+            'keywords': 'flood mapping, remote sensing, radar, Niger delta',
+        }),
+    ]]),
+    'author4': (None, [
+        [
+            (4, {
+                REVIEW_IDENTIFIER_KEY: 'A Swahili question-answering benchmark',
+                'abstract': 'We release 12,000 Swahili questions with answers taken from news '
+                            'articles and report baseline results.',
+                'keywords': 'question answering, Swahili, benchmark',
+            }),
+        ],
+        [],
+    ]),
+}
+
+DRAFT_ANSWERS = {
+    REVIEW_IDENTIFIER_KEY: 'Crop disease detection on low-cost phones',
+    'abstract': 'Draft abstract, still being written.',
+}
+
+JOURNAL_OPEN = datetime(2000, 12, 31)
+FAR_FUTURE = datetime(2099, 12, 31)
+
+
+def _user(org_id, role, password):
+    email, first, last = ACCOUNTS[role]
+    user = AppUser.query.filter_by(email=email, organisation_id=org_id).first()
+    if user is None:
+        user = AppUser(email, first, last, None, password, org_id)
+        db.session.add(user)
+    else:
+        user.set_password(password)
+        user.active = True
+        user.is_deleted = False
+    user.verify()
+    db.session.flush()
+    return user
+
+
+def _event(org_id):
+    event = Event.query.filter_by(key=EVENT_KEY).first()
+    if event is None:
+        # The dates the event settings page gives a journal, except that the
+        # review and selection windows are open so the demo can be reviewed.
+        event = Event(
+            {'en': 'JAISD Demo Journal', 'fr': 'Revue de démonstration JAISD'},
+            {'en': 'Seeded journal for looking at the journal workflow.',
+             'fr': 'Revue créée pour examiner le flux de travail des revues.'},
+            start_date=FAR_FUTURE, end_date=None,
+            key=EVENT_KEY, organisation_id=org_id, email_from='noreply@baobab.test',
+            url='https://baobab.test',
+            application_open=JOURNAL_OPEN, application_close=FAR_FUTURE,
+            review_open=JOURNAL_OPEN, review_close=FAR_FUTURE,
+            selection_open=JOURNAL_OPEN, selection_close=FAR_FUTURE,
+            offer_open=FAR_FUTURE, offer_close=FAR_FUTURE,
+            registration_open=FAR_FUTURE, registration_close=FAR_FUTURE,
+            event_type=EventType.JOURNAL, travel_grant=False,
+            languages=['en', 'fr'], uses_new_forms=True)
+        db.session.add(event)
+    db.session.flush()
+    return event
+
+
+def _forms(event, created_by):
+    """Create the paper and review forms on first run; leave them alone after."""
+    paper_form = Form.query.filter_by(event_id=event.id, form_type='application').first()
+    if paper_form is not None:
+        review_form = Form.query.filter_by(event_id=event.id, form_type='review', stage=1).first()
+        return paper_form, review_form, {q.key: q for q in paper_form.questions}
+
+    paper_form = Form(event.id, created_by.id, form_type='application',
+                      multiple_responses=True, allow_edits=True)
+    db.session.add(paper_form)
+    db.session.flush()
+    _translated(paper_form.id, 'Paper submission', "Soumission d'article")
+    questions = _questions(paper_form, 'paper', 'Your paper', 'Votre article', PAPER_QUESTIONS)
+
+    review_form = Form(event.id, created_by.id, form_type='review', stage=1,
+                       multiple_responses=True, linked_form_id=paper_form.id,
+                       settings={'num_reviews_required': 1})
+    db.session.add(review_form)
+    db.session.flush()
+    _translated(review_form.id, 'Review', 'Évaluation')
+    _questions(review_form, 'review', 'Review', 'Évaluation', REVIEW_QUESTIONS)
+    return paper_form, review_form, questions
+
+
+def _set_answers(response, questions, values):
+    existing = {a.question_id: a for a in response.answers if a.is_active}
+    for key, value in values.items():
+        answer = existing.get(questions[key].id)
+        if answer is None:
+            db.session.add(FormAnswer(response.id, questions[key].id, value))
+        else:
+            answer.value = value
+    db.session.flush()
+    # New answers were added by foreign key, not through the relationship.
+    db.session.expire(response, ['answers'])
+
+
+def _paper(paper_form, questions, author, submissions, now):
+    """One paper: a response with one stored version per submission, or a
+    draft when there are no submissions."""
+    response = FormResponse(paper_form.id, author.id)
+    db.session.add(response)
+    db.session.flush()
+
+    if not submissions:
+        _set_answers(response, questions, DRAFT_ANSWERS)
+        response.started_timestamp = now - timedelta(days=1)
+        return response
+
+    response.started_timestamp = now - timedelta(days=submissions[0][0] + 2)
+    for days_ago, values in submissions:
+        _set_answers(response, questions, values)
+        response.is_submitted = True
+        response.submitted_timestamp = now - timedelta(days=days_ago)
+        record_version(response, response.submitted_timestamp)
+        db.session.flush()
+    return response
+
+
+def _reset(event):
+    form_ids = [f.id for f in Form.query.filter_by(event_id=event.id)]
+    if form_ids:
+        responses = FormResponse.query.filter(FormResponse.form_id.in_(form_ids)).all()
+        # Reviews link to the papers they cover, so they go first.
+        for response in sorted(responses, key=lambda r: r.linked_response_id is None):
+            db.session.delete(response)
+            db.session.flush()
+    Outcome.query.filter_by(event_id=event.id).delete()
+    db.session.flush()
+
+
+def _title(answers, questions):
+    title_id = questions[REVIEW_IDENTIFIER_KEY].id
+    return next((a['value'] for a in answers if a['question_id'] == title_id), '(no title)')
+
+
+def _print_summary(event, paper_form, questions):
+    click.echo('')
+    click.echo("Journal '{}' (event id {}): http://localhost:8080/{}".format(EVENT_KEY, event.id, EVENT_KEY))
+    click.echo('')
+    click.echo('Accounts (password: BAOBAB_TEST_PASSWORD)')
+    for role, (email, first, last) in ACCOUNTS.items():
+        click.echo('  {:<9} {:<28} {} {}'.format(role, email, first, last))
+
+    click.echo('')
+    click.echo('Papers')
+    responses = (FormResponse.query.filter_by(form_id=paper_form.id)
+                 .order_by(FormResponse.user_id, FormResponse.id).all())
+    for response in responses:
+        outcome = (Outcome.query.filter_by(event_id=event.id, user_id=response.user_id, latest=True)
+                   .first())
+        state = 'submitted' if response.is_submitted else ('withdrawn' if response.is_withdrawn else 'draft')
+        click.echo('  response {} by {} - {}, version {}, author decision: {}'.format(
+            response.id, response.user.email, state, response.version,
+            outcome.status.name if outcome else 'none'))
+        versions = (FormResponseVersion.query.filter_by(form_response_id=response.id)
+                    .order_by(FormResponseVersion.version).all())
+        for version in versions:
+            click.echo('      v{}  {}  {}'.format(
+                version.version, version.submitted_timestamp.strftime('%Y-%m-%d'),
+                _title(version.answers, questions)))
+
+
+@app.cli.command('seed-jaisd-demo')
+@click.option('--org-domain', default='localhost', show_default=True,
+              help='Domain of the organisation to seed (the dev site is served as localhost).')
+@click.option('--reset', is_flag=True,
+              help="Delete the journal's papers, reviews and decisions before seeding.")
+def seed_jaisd_demo(org_domain, reset):
+    """Create the JAISD demo journal, or print its current state."""
+    password = os.environ.get('BAOBAB_TEST_PASSWORD')
+    if not password:
+        raise click.ClickException('Set BAOBAB_TEST_PASSWORD to the password for the seeded accounts.')
+
+    org = Organisation.query.filter_by(domain=org_domain).first()
+    if org is None:
+        raise click.ClickException('No organisation with domain {!r}. Run `flask db upgrade` first.'.format(org_domain))
+
+    users = {role: _user(org.id, role, password) for role in ACCOUNTS}
+    event = _event(org.id)
+    paper_form, review_form, questions = _forms(event, users['editor'])
+
+    _role(event, users['editor'], 'admin')
+    _role(event, users['reviewer'], 'reviewer')
+
+    if reset:
+        _reset(event)
+
+    now = datetime.now()
+    for role, (decision, papers) in PAPERS.items():
+        author = users[role]
+        if FormResponse.query.filter_by(form_id=paper_form.id, user_id=author.id).first():
+            continue
+        for submissions in papers:
+            paper = _paper(paper_form, questions, author, submissions, now)
+            if submissions:
+                _review_assignment(review_form, users['reviewer'], paper)
+        if decision is not None:
+            outcome = Outcome(event.id, author.id, decision, users['editor'].id)
+            outcome.timestamp = now - timedelta(days=1)
+            db.session.add(outcome)
+
+    db.session.commit()
+    _print_summary(event, paper_form, questions)
