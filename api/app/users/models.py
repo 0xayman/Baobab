@@ -143,6 +143,9 @@ class AppUser(db.Model):
 
     def is_form_response_viewer(self, event_id):
         return self._has_admin_role(event_id, 'form-viewer') or self.is_event_admin(event_id)
+
+    def is_submissions_editor(self, event_id):
+        return self._has_admin_role(event_id, 'submissions-editor') or self.is_event_admin(event_id)
          
 class PasswordReset(db.Model):
 

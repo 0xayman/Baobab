@@ -56,7 +56,9 @@ class SeedJaisdDemoCommandTest(ApiTestCase):
         users = {role: AppUser.query.filter_by(email=email).one()
                  for role, (email, _, _) in ACCOUNTS.items()}
         roles = {(r.user_id, r.role) for r in EventRole.query.filter_by(event_id=event.id)}
-        self.assertEqual(roles, {(users['editor'].id, 'admin'), (users['reviewer'].id, 'reviewer'),
+        self.assertEqual(roles, {(users['editor'].id, 'admin'),
+                                 (users['subeditor'].id, 'submissions-editor'),
+                                 (users['reviewer'].id, 'reviewer'),
                                  (users['reviewer2'].id, 'reviewer')})
 
         paper_form = Form.query.filter_by(event_id=event.id, form_type='application').one()

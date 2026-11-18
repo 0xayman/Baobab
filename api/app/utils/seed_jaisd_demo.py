@@ -3,9 +3,9 @@ looking at the journal workflow by hand.
 
 Creates one JOURNAL event in the organisation served at `localhost`, with a
 paper submission form that allows several papers per author, a linked review
-form with review rounds on, an editor, two reviewers and four authors whose
-papers are in different states. Every account gets the password in
-BAOBAB_TEST_PASSWORD.
+form with review rounds on, an editor (event admin), a submissions editor,
+two reviewers and four authors whose papers are in different states. Every
+account gets the password in BAOBAB_TEST_PASSWORD.
 
 Safe to run repeatedly: an author who already has papers is left alone, so
 anything changed by hand in the portal survives, and the command ends by
@@ -32,6 +32,7 @@ EVENT_KEY = 'jaisd-demo'
 # role key -> (email, first name, last name)
 ACCOUNTS = {
     'editor': ('jaisd-editor@baobab.test', 'Esi', 'Editor'),
+    'subeditor': ('jaisd-subeditor@baobab.test', 'Sena', 'Subeditor'),
     'reviewer': ('jaisd-reviewer@baobab.test', 'Rudo', 'Reviewer'),
     'reviewer2': ('jaisd-reviewer2@baobab.test', 'Sipho', 'Dlamini'),
     'author1': ('jaisd-author1@baobab.test', 'Amina', 'Osei'),
@@ -332,6 +333,7 @@ def seed_jaisd_demo(org_domain, reset):
     paper_form, review_form, questions = _forms(event, users['editor'])
 
     _role(event, users['editor'], 'admin')
+    _role(event, users['subeditor'], 'submissions-editor')
     _role(event, users['reviewer'], 'reviewer')
     _role(event, users['reviewer2'], 'reviewer')
 
