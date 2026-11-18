@@ -148,6 +148,28 @@ class OutcomeApiTest(ApiTestCase):
         self.assertEqual(outcomes[1].status, Status.REJECTED)
         self.assertTrue(outcomes[1].latest)
 
+    def test_post_journal_decisions(self):
+        """The journal decisions and "in review" can be recorded and read back."""
+        self.seed_static_data()
+        event_id = self.event2.id
+        user_id = self.test_user1_id
+        header = self.get_auth_header_for('event2admin@email.com')
+
+        for status in ('ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REVIEW'):
+            response = self.app.post(
+                    '/api/v1/outcome',
+                    data={'event_id': event_id, 'user_id': user_id, 'outcome': status},
+                    headers=header)
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(json.loads(response.data)['status'], status)
+
+            response = self.app.get(
+                    '/api/v1/outcome',
+                    data={'event_id': event_id, 'user_id': user_id},
+                    headers=header)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(json.loads(response.data)['status'], status)
+
     def test_outcome_list_get_event_admin(self):
         """Test that outcome list get can only be performed by an event admin."""
         self.seed_static_data()
