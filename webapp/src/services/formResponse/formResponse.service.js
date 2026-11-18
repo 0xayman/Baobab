@@ -22,7 +22,29 @@ export const formResponseService = {
     exportResponsesCsv,
     exportResponsesToGoogleSheets,
     getResponseStats,
-    getFormResponsesSummary
+    getFormResponsesSummary,
+    getResponseVersions
+}
+
+/**
+ * The stored versions of a response, oldest first, each with its answers.
+ * Readable by the response's owner and by anyone who may read the form's
+ * responses.
+ */
+function getResponseVersions(formId, responseId) {
+    return axios.get(baseUrl + `/api/v1/forms/${formId}/responses/${responseId}/versions`, {
+        headers: authHeader()
+    })
+    .then(function(response) {
+        return { versions: response.data, error: "", statusCode: response.status };
+    })
+    .catch(function(error) {
+        return {
+            versions: [],
+            error: extractErrorMessage(error),
+            statusCode: error.response && error.response.status
+        };
+    });
 }
 
 /**

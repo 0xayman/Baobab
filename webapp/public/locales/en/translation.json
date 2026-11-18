@@ -1885,5 +1885,12 @@
     "list item": "list item",
     "quote": "quote",
     "Markdown is supported.": "Markdown is supported.",
-    "Formatting": "Formatting"
+    "Formatting": "Formatting",
+    "Version": "Version",
+    "Current answers": "Current answers",
+    "Version {{number}}, submitted {{date}}": "Version {{number}}, submitted {{date}}",
+    "Earlier versions could not be loaded.": "Earlier versions could not be loaded.",
+    "You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.": "You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.",
+    "Version {{number}}": "Version {{number}}",
+    "Earlier versions": "Earlier versions"
 }

@@ -23,6 +23,9 @@ class FormResponseVersionViewTest(ApiTestCase):
         viewer = self.add_user('viewer@example.com', 'Form', 'Viewer', password='pw')
         self.add_event_role('form-viewer', viewer.id, self.event_id)
 
+        editor = self.add_user('editor@example.com', 'Sub', 'Editor', password='pw')
+        self.add_event_role('submissions-editor', editor.id, self.event_id)
+
         author = self.add_user('author@example.com', 'Ada', 'Author', password='pw')
         self.author_id = author.id
         self.add_user('other@example.com', 'Otto', 'Other', password='pw')
@@ -33,6 +36,7 @@ class FormResponseVersionViewTest(ApiTestCase):
 
         self.form_id, self.question_id = self._create_form('application')
         self.other_form_id, _ = self._create_form('application')
+        self.registration_form_id, _ = self._create_form('registration')
 
         response = FormResponse(form_id=self.form_id, user_id=self.author_id)
         response.is_submitted = True
@@ -46,14 +50,17 @@ class FormResponseVersionViewTest(ApiTestCase):
                                 [{'question_id': self.question_id, 'value': 'Second title'}]),
         ])
         draft = FormResponse(form_id=self.form_id, user_id=self.author_id)
-        db.session.add(draft)
+        registration = FormResponse(form_id=self.registration_form_id, user_id=self.author_id)
+        db.session.add_all([draft, registration])
         db.session.commit()
         self.response_id = response.id
         self.draft_id = draft.id
+        self.registration_response_id = registration.id
 
         self.headers = {
             email.split('@')[0]: self.get_auth_header_for(email, 'pw')
-            for email in ('admin@example.com', 'viewer@example.com', 'author@example.com',
+            for email in ('admin@example.com', 'viewer@example.com', 'editor@example.com',
+                          'author@example.com',
                           'other@example.com', 'otheradmin@example.com')
         }
 
@@ -87,9 +94,9 @@ class FormResponseVersionViewTest(ApiTestCase):
                          [{'question_id': self.question_id, 'value': 'First title'}])
         self.assertEqual(data[1]['submitted_timestamp'], '2026-11-01T00:00:00')
 
-    def test_admin_and_form_viewer_read_versions(self):
+    def test_admin_form_viewer_and_submissions_editor_read_versions(self):
         self.seed_static_data()
-        for who in ('admin', 'viewer'):
+        for who in ('admin', 'viewer', 'editor'):
             status, data = self._versions(who)
             self.assertEqual(status, 200, who)
             self.assertEqual(len(data), 2, who)
@@ -105,6 +112,16 @@ class FormResponseVersionViewTest(ApiTestCase):
         for who in ('other', 'otheradmin'):
             status, _ = self._versions(who)
             self.assertEqual(status, 403, who)
+
+    def test_submissions_editor_cannot_read_other_forms_versions(self):
+        self.seed_static_data()
+        status, _ = self._versions('editor', form_id=self.registration_form_id,
+                                   response_id=self.registration_response_id)
+        self.assertEqual(status, 403)
+        # The owner can still read their own.
+        status, _ = self._versions('author', form_id=self.registration_form_id,
+                                   response_id=self.registration_response_id)
+        self.assertEqual(status, 200)
 
     def test_response_must_belong_to_the_form(self):
         self.seed_static_data()

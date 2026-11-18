@@ -2,7 +2,7 @@ import React, { Component } from "react";
 import { withTranslation } from "react-i18next";
 import { formResponseService } from "../../../services/formResponse";
 import { formServices } from "../../../services/form/form.service";
-import ResponseAnswers from "../../../components/form/ResponseAnswers";
+import ResponseVersions from "../../../components/form/ResponseVersions";
 import { ConfirmModal } from "../../../components/Modal";
 import { isEventAdmin } from "../../../utils/user";
 
@@ -199,15 +199,19 @@ class FormResponseDetailComponent extends Component {
           }`}>
             {response.is_withdrawn ? t('Withdrawn') : response.is_submitted ? t('Submitted') : t('Draft')}
           </span>
+          {response.version > 0 && (
+            <span className="text-muted-foreground">{t('Version {{number}}', { number: response.version })}</span>
+          )}
           <span className="text-muted-foreground">{t('Language')}: {(response.language || 'en').toUpperCase()}</span>
           {response.user && (
             <span className="text-muted-foreground">{response.user.email}</span>
           )}
         </div>
 
-        <ResponseAnswers
+        <ResponseVersions
+          formId={this.getFormId()}
+          response={response}
           form={this.state.form}
-          answers={response.answers}
           language={this.props.language || 'en'}
         />
       </div>
