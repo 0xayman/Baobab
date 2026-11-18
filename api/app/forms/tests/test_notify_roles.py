@@ -4,6 +4,7 @@ from app.forms.models import Form, FormAnswer
 from app.forms.notifications import validate_notify_roles
 from app.forms.tests.test_new_form_system import NewFormSystemTestCase
 from app.outbox.models import OutboxMessage
+from app.users.models import AppUser
 
 
 class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
@@ -27,7 +28,8 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
     def _staff_emails(self):
         return (db.session.query(OutboxMessage)
                 .filter(OutboxMessage.channel == 'email',
-                        OutboxMessage.subject.notin_(['application-submitted', 'withdrawal']))
+                        db.or_(OutboxMessage.subject.like('New submission:%'),
+                               OutboxMessage.subject.like('Version % submitted:%')))
                 .order_by(OutboxMessage.id).all())
 
     def test_nobody_is_emailed_without_the_setting(self):
@@ -77,6 +79,17 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertTrue(emails[0].subject.startswith('New submission: Review'))
         self.assertIn('Flood maps', emails[0].body_text)
 
+    def test_inactive_and_deleted_users_are_not_emailed(self):
+        self._set_roles(self.app_form_id, ['submissions-editor'])
+        editor = db.session.query(AppUser).filter_by(email='editor@test.com').first()
+        editor.active = False
+        admin = db.session.query(AppUser).get(self.admin_id)
+        admin.is_deleted = True
+        db.session.commit()
+        response_id = self._application(self.applicant_id, submitted=False)
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+        self.assertEqual(self._staff_emails(), [])
+
     def test_the_submitter_is_not_emailed_about_their_own_submission(self):
         self._set_roles(self.app_form_id, ['admin'])
         response_id = self._response(self.app_form_id, self.admin_id, {self.identifier_q_id: 'Mine'})
@@ -93,6 +106,12 @@ class NotifyRolesValidationTest(NewFormSystemTestCase):
         self.assertIsNotNone(validate_notify_roles({'notify_roles_on_submit': 'admin'}))
         self.assertIsNotNone(validate_notify_roles({'notify_roles_on_submit': ['admin', 'editor']}))
         self.assertIsNotNone(validate_notify_roles({'notify_roles_on_submit': [1]}))
+
+    def test_form_create_rejects_unknown_roles(self):
+        response, _ = self._json('post', '/api/v1/forms?event_id={}'.format(self.event_id), 'admin@test.com',
+                                 {'name': {'en': 'Survey'}, 'settings': {'notify_roles_on_submit': ['boss']}})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('notify_roles_on_submit', response.data.decode())
 
     def test_form_update_rejects_unknown_roles(self):
         url = '/api/v1/forms/{}'.format(self.app_form_id)

@@ -168,6 +168,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
             <h3 className={sectionHeadingCls}>{t('Notifications')}</h3>
             <p className="text-sm text-muted-foreground mb-3">
               {t('Email the people with these event roles whenever someone submits a response to this form, including a new version.')}
+              {' '}{t('Nobody is emailed until you choose a role.')}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {NOTIFY_ROLES.map(({ role, label }) => {
@@ -187,6 +188,11 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
                 );
               })}
             </div>
+            {(form.settings.notify_roles_on_submit || []).includes('reviewer') && (
+              <p className="text-sm text-amber-700 mt-3">
+                {t('The email names the person who submitted, so reviewers would learn who wrote each paper or review.')}
+              </p>
+            )}
           </section>
 
           <section className="mb-8">

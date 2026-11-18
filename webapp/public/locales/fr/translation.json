@@ -1899,5 +1899,7 @@
     "You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.": "Vous consultez la version {{number}} sur {{total}}, soumise le {{date}}. Elle est en lecture seule.",
     "Version {{number}}": "Version {{number}}",
     "Earlier versions": "Versions précédentes",
-    "Email the people with these event roles whenever someone submits a response to this form, including a new version.": "Envoyer un e-mail aux personnes ayant ces rôles dans l'événement chaque fois que quelqu'un soumet une réponse à ce formulaire, y compris une nouvelle version."
+    "Email the people with these event roles whenever someone submits a response to this form, including a new version.": "Envoyer un e-mail aux personnes ayant ces rôles dans l'événement chaque fois que quelqu'un soumet une réponse à ce formulaire, y compris une nouvelle version.",
+    "Nobody is emailed until you choose a role.": "Personne ne reçoit d'e-mail tant que vous n'avez pas choisi de rôle.",
+    "The email names the person who submitted, so reviewers would learn who wrote each paper or review.": "L'e-mail nomme la personne qui a soumis : les évaluateurs sauraient donc qui a écrit chaque article ou évaluation."
 }
