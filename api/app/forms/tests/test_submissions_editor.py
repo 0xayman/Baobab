@@ -31,6 +31,7 @@ class SubmissionsEditorTest(ApiTestCase):
         self.add_event_role('submissions-editor', other_editor.id, self.other_event_id)
 
         reviewer = self.add_user('reviewer@example.com', 'Rev', 'Iewer', password='pw')
+        self.reviewer_id = reviewer.id
         self.add_event_role('reviewer', reviewer.id, self.event_id)
 
         viewer = self.add_user('viewer@example.com', 'Form', 'Viewer', password='pw')
@@ -206,6 +207,20 @@ class SubmissionsEditorTest(ApiTestCase):
         response = self.app.delete(url, headers=self.editor_headers, data=body,
                                    content_type='application/json')
         self.assertEqual(response.status_code, 200)
+
+    def test_editor_can_set_reviewer_tags(self):
+        self.seed_static_data()
+        body = json.dumps({'reviewer_user_id': self.reviewer_id, 'tag_id': self.tag_id})
+        url = f'/api/v1/reviewertag?event_id={self.event_id}'
+        response = self.app.post(url, headers=self.editor_headers, data=body,
+                                 content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        response = self.app.delete(url, headers=self.editor_headers, data=body,
+                                   content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        response = self.app.post(url, headers=self.reviewer_headers, data=body,
+                                 content_type='application/json')
+        self.assertEqual(response.status_code, 403)
 
     def test_editor_can_record_and_read_a_decision(self):
         self.seed_static_data()

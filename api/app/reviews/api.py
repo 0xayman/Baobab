@@ -27,7 +27,7 @@ from app.events.repository import EventRepository as event_repository
 from app.utils.auth import auth_required
 from app.utils.language import translatable, translation_for
 
-from app.utils.auth import auth_required, event_admin_required
+from app.utils.auth import auth_required, event_admin_required, submissions_editor_required
 from app.utils.errors import EVENT_NOT_FOUND, REVIEW_RESPONSE_NOT_FOUND, FORBIDDEN, USER_NOT_FOUND, RESPONSE_NOT_FOUND, \
     REVIEW_FORM_NOT_FOUND, REVIEW_ALREADY_COMPLETED, NO_ACTIVE_REVIEW_FORM, REVIEW_FORM_FOR_STAGE_NOT_FOUND, REVIEW_FORM_EXISTS, UPDATE_CONFLICT, QUESTION_NOT_FOUND, SECTION_NOT_FOUND, TAG_NOT_FOUND
 
@@ -1287,7 +1287,7 @@ class ReviewFormDetailAPI(restful.Resource):
 
 class ReviewerTagAPI(restful.Resource):
 
-    @event_admin_required
+    @submissions_editor_required
     @translatable
     def post(self, event_id: int, language: str):
         req_parser = reqparse.RequestParser()
@@ -1322,7 +1322,7 @@ class ReviewerTagAPI(restful.Resource):
             'description': tag_translation.description
         }, 201
     
-    @event_admin_required
+    @submissions_editor_required
     def delete(self, event_id: int):
         req_parser = reqparse.RequestParser()
         req_parser.add_argument('reviewer_user_id', type=int, required=True)

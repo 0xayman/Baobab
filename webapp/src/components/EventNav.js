@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { NavLink } from 'react-router-dom';
 import { withTranslation } from 'react-i18next';
-import { isEventAdmin, isRegistrationAdmin, isRegistrationVolunteer, isEventReviewer, isProgrammeEditor, isCommsOfficer, isFormResponseViewer } from '../utils/user';
+import { isEventAdmin, isRegistrationAdmin, isRegistrationVolunteer, isEventReviewer, isProgrammeEditor, isCommsOfficer, isFormResponseViewer, isSubmissionsEditor } from '../utils/user';
 
 class EventNav extends Component {
   render() {
@@ -106,7 +106,15 @@ class EventNav extends Component {
           </SidebarSection>
         )}
 
-        {!isEventAdmin(this.props.user, this.props.event) && isFormResponseViewer(this.props.user, this.props.event) && this.props.event && (
+        {!isEventAdmin(this.props.user, this.props.event) && isSubmissionsEditor(this.props.user, this.props.event) && this.props.event && (
+          <SidebarSection title={t('Submissions')}>
+            <SidebarLink to={`/${this.props.eventKey}/formResponses`} label={t('Form Responses')} />
+            <SidebarLink to={`/${this.props.eventKey}/reviewAssignment`} label={t('Review Assignment')} />
+            <SidebarLink to={`/${this.props.eventKey}/reviewDashboard`} label={t('Review Dashboard')} />
+          </SidebarSection>
+        )}
+
+        {!isEventAdmin(this.props.user, this.props.event) && !isSubmissionsEditor(this.props.user, this.props.event) && isFormResponseViewer(this.props.user, this.props.event) && this.props.event && (
           <SidebarSection title={t('Forms')}>
             <SidebarLink to={`/${this.props.eventKey}/formResponses`} label={t('Form Responses')} />
           </SidebarSection>
