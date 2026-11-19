@@ -1,5 +1,5 @@
 import traceback
-from flask_restful import reqparse, fields, marshal_with
+from flask_restful import reqparse, fields, marshal_with, inputs
 import flask_restful as restful
 from flask import g, request
 from sqlalchemy.exc import SQLAlchemyError
@@ -31,6 +31,20 @@ outcome_fields = {
     'form_response_id': fields.Integer,
     'form_response_version': fields.Integer,
 }
+
+
+# The email each decision sends its person. Accepted candidates of an event
+# hear through their offer, so ACCEPTED is only emailed when asked for.
+DECISION_EMAILS = {
+    Status.REJECTED: 'outcome-rejected',
+    Status.WAITLIST: 'outcome-waitlist',
+    Status.ACCEPTED: 'outcome-accepted',
+    Status.ACCEPT_W_REVISION: 'outcome-accept-w-revision',
+    Status.REJECT_W_ENCOURAGEMENT: 'outcome-reject-w-encouragement',
+}
+EMAILED_BY_DEFAULT = (Status.REJECTED, Status.WAITLIST)
+# These templates can name the paper the decision is on.
+PAPER_EMAILS = ('outcome-accepted', 'outcome-accept-w-revision', 'outcome-reject-w-encouragement')
 
 
 def _response_for_outcome(response_id, user_id, event_id, to_decide=False):
@@ -101,6 +115,9 @@ class OutcomeAPI(restful.Resource):
         req_parser.add_argument('user_id', type=int, required=True)
         req_parser.add_argument('outcome', type=str, required=True)
         req_parser.add_argument('response_id', type=int, required=False)
+        # Whether to email the person. Unset, rejections and waitlisting are
+        # emailed, unless the paper already had that decision.
+        req_parser.add_argument('notify', type=inputs.boolean, required=False)
         args = req_parser.parse_args()
 
         event = event_repository.get_by_id(event_id)
@@ -148,9 +165,13 @@ class OutcomeAPI(restful.Resource):
             outcome_repository.add(outcome)
             db.session.commit()
 
-            if (status == Status.REJECTED or status == Status.WAITLIST) and not unchanged:  # Email will be sent with offer for accepted candidates  
-                queue_email('outcome-rejected' if status == Status.REJECTED else 'outcome-waitlist',
-                            user, event=event)
+            notify = args['notify']
+            if notify is None:
+                notify = status in EMAILED_BY_DEFAULT and not unchanged
+            email_type = DECISION_EMAILS.get(status)
+            if notify and email_type:
+                context = {'paper': response} if email_type in PAPER_EMAILS else None
+                queue_email(email_type, user, event=event, context=context)
                 db.session.commit()
 
             return outcome, 201
