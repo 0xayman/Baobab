@@ -5,10 +5,13 @@ import json
 from app import db
 from app.forms.models import FormQuestion, FormQuestionTranslation, ValidationError
 from app.forms.new_file_each_version import file_ids, validate_question_settings
-from app.forms.tests.test_review_rounds import ReviewRoundsTestCase
+from datetime import timedelta
+
+from app.forms.models import FormResponse
+from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 
 
-class NewFileEachVersionTest(ReviewRoundsTestCase):
+class NewFileEachVersionTest(PaperDecisionTestCase):
 
     def seed_static_data(self):
         super().seed_static_data()
@@ -41,9 +44,16 @@ class NewFileEachVersionTest(ReviewRoundsTestCase):
         self.assertEqual(status, 200, data)
         return data['version']
 
+    def _decide_later(self, status):
+        paper = db.session.query(FormResponse).get(self.paper_id)
+        paper.submitted_timestamp -= timedelta(minutes=1)
+        db.session.commit()
+        self._decide(status, self.paper_id)
+
     def test_a_resubmission_with_the_old_file_is_refused(self):
         self.seed_static_data()
         version = self._first_version_with_file()
+        self._decide_later('ACCEPT_W_REVISION')
         self._edit_paper('Revised title, same file')
         status, data = self._submit()
         self.assertEqual(status, 400)
@@ -51,6 +61,14 @@ class NewFileEachVersionTest(ReviewRoundsTestCase):
                       data['details'])
 
         self._upload('blob-2')
+        status, data = self._submit()
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data['version'], version + 1)
+
+    def test_without_a_decision_the_old_file_may_stay(self):
+        self.seed_static_data()
+        version = self._first_version_with_file()
+        self._edit_paper('Typo fixed, same file')
         status, data = self._submit()
         self.assertEqual(status, 200, data)
         self.assertEqual(data['version'], version + 1)

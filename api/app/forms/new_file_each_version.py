@@ -1,10 +1,12 @@
 """The new_file_each_version question setting, for file and multi-file
-questions: once a response has been submitted, submitting it again needs a
-file that wasn't in its latest version (say, the revised manuscript). Without
+questions: once a decision has been made on a submitted response, submitting
+it again needs a file that wasn't in its latest version (say, the revised
+manuscript after a revision is requested). Without
 it, the file kept from the earlier version would satisfy a required question."""
 import json
 
 from app.forms.versions import latest_version
+from app.outcome.repository import OutcomeRepository
 
 SETTING = 'new_file_each_version'
 FILE_TYPES = ('file', 'multi-file')
@@ -38,8 +40,14 @@ def file_ids(value):
 
 def needs_new_file(answer, response):
     """Whether `answer` still holds only files from the response's latest
-    submitted version, although its question asks for a new one each time."""
+    submitted version, although its question asks for a new one each time a
+    decision sends the response back (a resubmission after a withdrawal or an
+    admin's un-submit, with no decision since, may keep its files)."""
     if not response.version or not applies(answer.question) or answer.is_blank():
+        return False
+    decision = OutcomeRepository.get_latest_for_response(response.id)
+    if (decision is None or response.submitted_timestamp is None
+            or decision.timestamp < response.submitted_timestamp):
         return False
     latest = latest_version(response.id)
     if latest is None:
