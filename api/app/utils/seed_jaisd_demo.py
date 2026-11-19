@@ -43,10 +43,14 @@ ACCOUNTS = {
 }
 
 # key, type, en headline, fr headline, options, settings
+LETTER_KEY = 'letter_to_reviewers'
+
 PAPER_QUESTIONS = [
     (REVIEW_IDENTIFIER_KEY, 'short-text', 'Title', 'Titre', None, None),
     ('abstract', 'long-text', 'Abstract', 'Résumé', None, None),
     ('keywords', 'short-text', 'Keywords', 'Mots-clés', None, None),
+    (LETTER_KEY, 'long-text', 'Letter to reviewers', 'Lettre aux évaluateurs', None,
+     {'after_first_submit': True}),
 ]
 
 AUTHOR_COMMENTS_KEY = 'author_comments'
@@ -230,21 +234,26 @@ def _decision_options(paper_form):
         'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'])
 
 
-def _share_review_comments(review_form):
-    """Add the shared Comments for the author question to the review form if
-    it is missing."""
-    if any(q.key == AUTHOR_COMMENTS_KEY for q in review_form.questions):
+def _add_question(form, spec):
+    """Add the question `spec` (a PAPER_QUESTIONS or REVIEW_QUESTIONS entry)
+    to the form's first section if the form doesn't have it."""
+    key, qtype, en, fr, _, settings = spec
+    if any(q.key == key for q in form.questions):
         return
-    section = review_form.sections[0]
-    key, qtype, en, fr, _, settings = REVIEW_QUESTIONS[-1]
-    question = FormQuestion(review_form.id, section.id, len(review_form.questions) + 1, qtype,
+    question = FormQuestion(form.id, form.sections[0].id, len(form.questions) + 1, qtype,
                             key=key, settings=settings)
     db.session.add(question)
     db.session.flush()
     db.session.add(FormQuestionTranslation(question.id, 'en', en))
     db.session.add(FormQuestionTranslation(question.id, 'fr', fr))
     db.session.flush()
-    db.session.expire(review_form, ['questions'])
+    db.session.expire(form, ['questions'])
+
+
+def _share_review_comments(review_form):
+    """Add the shared Comments for the author question to the review form if
+    it is missing."""
+    _add_question(review_form, REVIEW_QUESTIONS[-1])
 
 
 def _set_answers(response, questions, values):
@@ -372,6 +381,12 @@ def seed_jaisd_demo(org_domain, reset):
     _notify_editors(paper_form, review_form)
     _decision_options(paper_form)
     _share_review_comments(review_form)
+    # Shown to authors from their second submission on, and optional so a
+    # small fix can be resubmitted without one.
+    _add_question(paper_form, PAPER_QUESTIONS[-1])
+    for question in paper_form.questions:
+        if question.key == LETTER_KEY:
+            question.is_required = False
 
     _role(event, users['editor'], 'admin')
     _role(event, users['subeditor'], 'submissions-editor')
