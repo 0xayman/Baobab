@@ -87,6 +87,11 @@ export class FormMultiFile extends Component {
             if (!existing.file) {  // New file, upload it
                 if (this.props.uploadFile) {
                     this.props.uploadFile(file).then(fileId => {
+                        // A refused or failed upload leaves the slot as it was.
+                        if (!fileId) {
+                            resolve(null);
+                            return;
+                        }
                         existing.name = name;
                         existing.filename = fileId;
                         existing.file = fileId;
@@ -118,8 +123,11 @@ export class FormMultiFile extends Component {
     render() {
         const t = this.props.t
         let canAddFile = true;
-        if (this.props.options && this.props.options.num_uploads) {
-            canAddFile = this.props.options.num_uploads > this.state.fileList.length;
+        // max_uploads caps how many can be added; num_uploads (legacy forms)
+        // is both the starting number of slots and the cap.
+        const cap = this.props.options && (this.props.options.max_uploads || this.props.options.num_uploads);
+        if (cap) {
+            canAddFile = cap > this.state.fileList.length;
         }
 
         return (
@@ -137,6 +145,7 @@ export class FormMultiFile extends Component {
                     {this.state.fileList.map(val => {
                         return <MultiFileComponent className="multi-file-component"
                             handleUpload={this.handleUpload}
+                            accept={this.props.options && this.props.options.accept}
                             errorText={this.props.errorText}
                             addError={this.state.addError}
                             del={this.del}

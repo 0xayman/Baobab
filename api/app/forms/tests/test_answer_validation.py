@@ -239,6 +239,62 @@ class AnswerValidationTest(ApiTestCase):
         self.assertEqual(self._errors(submitted)[question_id], ValidationError.NOT_A_NUMBER.value)
 
     # ------------------------------------------------------------------
+    # File rules
+    # ------------------------------------------------------------------
+
+    def _file(self, name):
+        return json.dumps({'filename': 'abc123', 'rename': name})
+
+    def test_accepted_file_types_are_checked_on_submit(self):
+        self.seed_static_data()
+        settings = {'accepted_extensions': ['.pdf', '.docx', '.zip']}
+        for name, status in (('paper.PDF', 200), ('paper.docx', 200), ('sources.zip', 200), ('virus.exe', 400)):
+            form_id, [question_id] = self._build_form([{'type': 'file', 'settings': settings}])
+            created = self._create_response(form_id, [{'question_id': question_id, 'value': self._file(name)}])
+            submitted = self._submit(form_id, json.loads(created.data)['id'])
+            self.assertEqual(submitted.status_code, status, name)
+            if status == 400:
+                self.assertEqual(self._errors(submitted)[question_id],
+                                 ValidationError.FILE_TYPE_NOT_ALLOWED.value)
+
+    def test_extensions_saved_loosely_still_match(self):
+        from app.forms.models import normalise_extensions, has_extension
+        extensions = normalise_extensions([' PDF', '.Docx ', '', 'zip'])
+        self.assertEqual(extensions, ['.pdf', '.docx', '.zip'])
+        self.assertTrue(has_extension('Paper.PDF', extensions))
+        self.assertFalse(has_extension('notpdf', extensions))
+        self.assertFalse(has_extension('paper.xpdf', extensions))
+
+    def test_any_file_type_without_the_setting(self):
+        self.seed_static_data()
+        form_id, [question_id] = self._build_form([{'type': 'file'}])
+        created = self._create_response(form_id, [{'question_id': question_id, 'value': self._file('notes.txt')}])
+        self.assertEqual(self._submit(form_id, json.loads(created.data)['id']).status_code, 200)
+
+    def test_multi_file_count_and_types(self):
+        self.seed_static_data()
+        settings = {'accepted_extensions': ['.pdf'], 'max_files': 2}
+        files = lambda *names: json.dumps([{'id': i, 'filename': 'f%d' % i, 'file': 'f%d' % i, 'rename': n}
+                                          for i, n in enumerate(names)])
+        cases = ((files('a.pdf', 'b.pdf'), None), (files('a.pdf', 'b.pdf', 'c.pdf'), ValidationError.TOO_MANY_FILES),
+                 (files('a.pdf', 'b.zip'), ValidationError.FILE_TYPE_NOT_ALLOWED))
+        for value, error in cases:
+            form_id, [question_id] = self._build_form([{'type': 'multi-file', 'settings': settings}])
+            created = self._create_response(form_id, [{'question_id': question_id, 'value': value}])
+            submitted = self._submit(form_id, json.loads(created.data)['id'])
+            if error is None:
+                self.assertEqual(submitted.status_code, 200)
+            else:
+                self.assertEqual(self._errors(submitted)[question_id], error.value)
+
+    def test_uploaded_file_names(self):
+        from app.forms.models import uploaded_file_names
+        self.assertEqual(uploaded_file_names(self._file('a.pdf')), ['a.pdf'])
+        self.assertEqual(uploaded_file_names('[{"rename": "a.pdf"}, {"name": "My CV"}]'), ['a.pdf', None])
+        self.assertEqual(uploaded_file_names('bare-blob-id'), [None])
+        self.assertEqual(uploaded_file_names(''), [])
+
+    # ------------------------------------------------------------------
     # Word limits (replacing the old generated word-limit regex)
     # ------------------------------------------------------------------
 

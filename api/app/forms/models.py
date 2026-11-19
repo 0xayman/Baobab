@@ -1,6 +1,7 @@
 from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import column_property
+import json
 import re
 import enum
 import math
@@ -216,6 +217,39 @@ def has_at_most_decimal_places(value, places):
     return -exponent <= places
 
 
+def uploaded_file_names(value):
+    """The original names of the files in a file or multi-file answer: one
+    {"filename": <id>, "rename": <name>} object, or a list of them. A name is
+    None when the answer doesn't record one (older answers held a bare id)."""
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return [None] if value else []
+    items = parsed if isinstance(parsed, list) else [parsed]
+    # 'rename' is the uploaded file's own name; a multi-file item's 'name' is
+    # the label the applicant typed, so it says nothing about the file type.
+    return [item.get('rename') if isinstance(item, dict) else None
+            for item in items if item]
+
+
+def normalise_extensions(extensions):
+    """Accepted extensions as lowercase '.ext' strings, whatever spacing,
+    case or missing dot they were saved with."""
+    result = []
+    for extension in extensions or []:
+        extension = str(extension).strip().lower()
+        if extension:
+            result.append(extension if extension.startswith('.') else '.' + extension)
+    return result
+
+
+def has_extension(name, extensions):
+    """Whether file `name` ends in one of `extensions` (normalised)."""
+    if '.' not in name:
+        return False
+    return '.' + name.rsplit('.', 1)[1].strip().lower() in extensions
+
+
 def decimal_places_setting(settings):
     """A numeric question's decimal_places as a whole number of at least 0, or
     None when it is unset or unreadable (then decimals aren't limited)."""
@@ -234,6 +268,8 @@ class ValidationError(str, enum.Enum):
     ABOVE_MAX_VALUE = 'above_max_value'
     NOT_A_NUMBER = 'not_a_number'
     TOO_MANY_DECIMAL_PLACES = 'too_many_decimal_places'
+    FILE_TYPE_NOT_ALLOWED = 'file_type_not_allowed'
+    TOO_MANY_FILES = 'too_many_files'
     TOO_FEW_WORDS = 'too_few_words'
     TOO_MANY_WORDS = 'too_many_words'
 
@@ -789,6 +825,19 @@ class FormAnswer(db.Model):
                 return False, ValidationError.BELOW_MIN_VALUE
             if max_value is not None and numeric_value > float(max_value):
                 return False, ValidationError.ABOVE_MAX_VALUE
+
+        # File rules set on the question in the editor; the browser checks them
+        # too, but an upload can be made without it.
+        if question.type in ('file', 'multi-file'):
+            names = uploaded_file_names(self.value)
+            extensions = normalise_extensions(settings.get('accepted_extensions'))
+            # A name can be missing on answers saved before names were kept;
+            # those are let through rather than blocking a resubmit.
+            if extensions and any(name and not has_extension(name, extensions) for name in names):
+                return False, ValidationError.FILE_TYPE_NOT_ALLOWED
+            max_files = settings.get('max_files')
+            if question.type == 'multi-file' and max_files and len(names) > int(max_files):
+                return False, ValidationError.TOO_MANY_FILES
 
         # Word count bounds for prose questions
         if question.type in ('long-text', 'markdown', 'short-text'):
