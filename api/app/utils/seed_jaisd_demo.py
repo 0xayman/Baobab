@@ -229,9 +229,11 @@ def _notify_editors(paper_form, review_form):
 
 
 def _decision_options(paper_form):
-    """The paper form offers JAISD's four decisions."""
+    """The paper form offers JAISD's four decisions, and a submitted paper is
+    locked until a revision decision or acceptance reopens it."""
     paper_form.settings = dict(paper_form.settings or {}, decision_options=[
-        'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'])
+        'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'],
+        lock_until_revision=['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'ACCEPTED'])
 
 
 def _add_question(form, spec):

@@ -203,6 +203,35 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
             </section>
           )}
 
+          {form.form_type === 'application' && (
+            <section className="mb-8">
+              <h3 className={sectionHeadingCls}>{t('Lock until revision')}</h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                {t('Once submitted, a response stays locked until its latest decision is one of these. With none chosen, there is no lock.')}
+              </p>
+              <div className="grid grid-cols-1 gap-2">
+                {DECISIONS.map(({ value, label }) => {
+                  const selected = form.settings.lock_until_revision || [];
+                  return (
+                    <label key={value} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(value)}
+                        onChange={(e) => handleSettingsChange(
+                          'lock_until_revision',
+                          e.target.checked
+                            ? DECISIONS.map(d => d.value).filter(v => v === value || selected.includes(v))
+                            : selected.filter(v => v !== value)
+                        )}
+                      />
+                      {t(label)}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <section className="mb-8">
             <h3 className={sectionHeadingCls}>{t('Notifications')}</h3>
             <p className="text-sm text-muted-foreground mb-3">
