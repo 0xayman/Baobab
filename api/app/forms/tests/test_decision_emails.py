@@ -6,9 +6,9 @@ from app.outbox.models import OutboxMessage
 
 class DecisionEmailTest(PaperDecisionTestCase):
 
-    def _decide_with(self, status, notify=None, response_id='paper'):
+    def _decide_with(self, status, notify=None, with_paper=True):
         params = 'event_id={}&user_id={}&outcome={}'.format(self.event_id, self.author_id, status)
-        if response_id is not None:
+        if with_paper:
             params += '&response_id={}'.format(self.paper_id)
         if notify is not None:
             params += '&notify={}'.format('true' if notify else 'false')
@@ -38,9 +38,11 @@ class DecisionEmailTest(PaperDecisionTestCase):
         self.seed_static_data()
         self._decide_with('ACCEPTED', notify=True)
         self._decide_with('REJECT_W_ENCOURAGEMENT', notify=True)
-        subjects = [m.subject for m in self._author_emails()]
+        subjects = sorted(m.subject for m in self._author_emails())
         self.assertEqual(len(subjects), 2)
-        self.assertIn('has been accepted', subjects[0])
+        # One acceptance, and one rejection with encouragement (which has the
+        # plain "Your submission to <journal>" subject).
+        self.assertEqual(sum(s.endswith('has been accepted') for s in subjects), 1)
 
     def test_notify_false_holds_back_a_rejection(self):
         self.seed_static_data()
@@ -56,7 +58,24 @@ class DecisionEmailTest(PaperDecisionTestCase):
 
     def test_a_decision_on_the_person_can_be_emailed_without_a_paper(self):
         self.seed_static_data()
-        self._decide_with('ACCEPT_W_REVISION', notify=True, response_id=None)
+        self._decide_with('ACCEPT_W_REVISION', notify=True, with_paper=False)
         emails = self._author_emails()
         self.assertEqual(len(emails), 1)
         self.assertNotIn('First title', emails[0].body_text)
+
+    def test_acceptance_sends_nothing_unless_asked(self):
+        self.seed_static_data()
+        self._decide_with('ACCEPTED')
+        self.assertEqual(self._author_emails(), [])
+
+    def test_the_same_decision_twice_is_emailed_once(self):
+        self.seed_static_data()
+        self._decide_with('ACCEPT_W_REVISION', notify=True)
+        self._decide_with('ACCEPT_W_REVISION', notify=True)
+        self.assertEqual(len(self._author_emails()), 1)
+
+    def test_an_invalid_notify_is_refused(self):
+        self.seed_static_data()
+        response = self.app.post('/api/v1/outcome?event_id={}&user_id={}&outcome=ACCEPTED&notify=maybe'.format(
+            self.event_id, self.author_id), headers=self.admin_headers)
+        self.assertEqual(response.status_code, 400)

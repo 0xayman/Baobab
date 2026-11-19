@@ -115,8 +115,8 @@ class OutcomeAPI(restful.Resource):
         req_parser.add_argument('user_id', type=int, required=True)
         req_parser.add_argument('outcome', type=str, required=True)
         req_parser.add_argument('response_id', type=int, required=False)
-        # Whether to email the person. Unset, rejections and waitlisting are
-        # emailed, unless the paper already had that decision.
+        # Whether to email the person; unset, only rejections and waitlisting
+        # are. A paper that already had this decision is not emailed again.
         req_parser.add_argument('notify', type=inputs.boolean, required=False)
         args = req_parser.parse_args()
 
@@ -167,12 +167,17 @@ class OutcomeAPI(restful.Resource):
 
             notify = args['notify']
             if notify is None:
-                notify = status in EMAILED_BY_DEFAULT and not unchanged
+                notify = status in EMAILED_BY_DEFAULT
             email_type = DECISION_EMAILS.get(status)
-            if notify and email_type:
+            if notify and email_type and not unchanged:
                 context = {'paper': response} if email_type in PAPER_EMAILS else None
-                queue_email(email_type, user, event=event, context=context)
-                db.session.commit()
+                try:
+                    queue_email(email_type, user, event=event, context=context)
+                    db.session.commit()
+                except Exception as e:
+                    # The decision is saved; a failed email doesn't undo it.
+                    db.session.rollback()
+                    LOGGER.error('Could not queue {} email for user {}: {}'.format(email_type, user.id, e))
 
             return outcome, 201
 

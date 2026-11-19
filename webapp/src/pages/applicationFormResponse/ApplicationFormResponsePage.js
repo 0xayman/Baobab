@@ -82,6 +82,7 @@ class ApplicationFormResponsePage extends Component {
       changingDecision: false,
       pendingDecision: null,
       notifyApplicant: false,
+      savingDecision: false,
     };
   }
 
@@ -162,8 +163,10 @@ class ApplicationFormResponsePage extends Component {
     const { pendingDecision, notifyApplicant } = this.state;
     const userId = this._currentResponse && this._currentResponse.user_id;
     const responseId = this._currentResponse && this._currentResponse.id;
+    this.setState({ savingDecision: true });
     outcomeService.assignOutcome(userId, event.id, pendingDecision, responseId, notifyApplicant)
       .then(res => {
+        this.setState({ savingDecision: false });
         if (res.status === 201) {
           this.setState({ outcome: res.outcome, changingDecision: false, pendingDecision: null });
         }
@@ -355,7 +358,8 @@ class ApplicationFormResponsePage extends Component {
               <button
                 type="button"
                 onClick={this.onAssignOutcome}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"
+                disabled={this.state.savingDecision}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
                 {t('Confirm')}
               </button>
