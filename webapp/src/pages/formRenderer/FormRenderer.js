@@ -151,14 +151,19 @@ const FormRenderer = ({
   // A question marked after_first_submit stays hidden until the response has
   // been submitted once (its version is 0 until then).
   const submittedBefore = !!(response && response.version > 0);
+  const decisionStatus = (response && response.decision_status) || null;
 
   const isQuestionVisible = useCallback((question, section) => {
     if (!isSectionVisible(section)) return false;
     if (question.dependency_expression && !evaluateDependency(question.dependency_expression, answersDict)) return false;
     if (question.tag_expression && !evaluateVisibilityExpression(question.tag_expression, userTags)) return false;
     if (question.settings && question.settings.after_first_submit && !submittedBefore) return false;
+    // after_decision questions wait for one of the listed decisions on this
+    // response (for example final files once a paper is accepted).
+    const awaited = (question.settings && question.settings.after_decision) || [];
+    if (awaited.length && !awaited.includes(decisionStatus)) return false;
     return true;
-  }, [answersDict, isSectionVisible, userTags, submittedBefore]);
+  }, [answersDict, isSectionVisible, userTags, submittedBefore, decisionStatus]);
 
   const visibleSections = useMemo(() => sections.filter(isSectionVisible), [sections, isSectionVisible]);
 

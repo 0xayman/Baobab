@@ -29,6 +29,7 @@ from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
 from app.forms import after_first_submit
 from app.forms import new_file_each_version
+from app.forms import after_decision
 from app.forms import revision_lock
 from app.forms import review_rounds
 from app.forms.mixins import (
@@ -68,7 +69,8 @@ def _question_settings_error(sections_data):
             error = (shared_reviews.validate_question_settings(
                          question_data.get('type'), question_data.get('settings'))
                      or after_first_submit.validate_question_settings(question_data.get('settings'))
-                     or new_file_each_version.validate_question_settings(question_data.get('settings')))
+                     or new_file_each_version.validate_question_settings(question_data.get('settings'))
+                     or after_decision.validate_question_settings(question_data.get('settings')))
             if error:
                 return error
     return None
@@ -1121,10 +1123,14 @@ class FormResponseAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
-def _with_lock(response):
-    """A response as its owner gets it back, saying whether it is locked."""
+def _with_lock(response, decision_status=False):
+    """A response as its owner gets it back, saying whether it is locked and
+    (for the renderer's after_decision questions) its latest decision's
+    status. Pass decision_status when the caller has already looked it up."""
     data = serialize_response(response)
     data['locked'] = revision_lock.is_locked(response)
+    data['decision_status'] = (after_decision.latest_decision_status(response)
+                               if decision_status is False else decision_status)
     return data
 
 
@@ -1132,11 +1138,11 @@ def _serialize_own_response(response):
     """A response as its owner sees it in their list: with its title (the
     answer to the review-identifier question, if the form has one) and its
     decision (the newest outcome linked to it), if any."""
-    data = _with_lock(response)
+    outcome = outcome_repository.get_latest_for_response(response.id)
+    data = _with_lock(response, outcome.status.name if outcome is not None else None)
     language = request.args.get('language') or response.language or 'en'
     titles = identifiers(response, language)
     data['title'] = titles[0]['value'] if titles else None
-    outcome = outcome_repository.get_latest_for_response(response.id)
     data['decision'] = {
         'status': outcome.status.name,
         'timestamp': outcome.timestamp.isoformat(),
@@ -1251,6 +1257,8 @@ class FormResponseSubmitAPI(restful.Resource):
 
                     if question_visible and after_first_submit.hidden_before_first_submit(question, response):
                         question_visible = False
+                    if question_visible and after_decision.hidden_until_decision(question, response):
+                        question_visible = False
                     
                     if not question_visible:
                         continue
@@ -1310,6 +1318,8 @@ class FormResponseSubmitAPI(restful.Resource):
                         continue
 
                 if after_first_submit.hidden_before_first_submit(answer.question, response):
+                    continue
+                if after_decision.hidden_until_decision(answer.question, response):
                     continue
                 
                 # Validate the answer
