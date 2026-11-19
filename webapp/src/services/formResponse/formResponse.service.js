@@ -24,6 +24,7 @@ export const formResponseService = {
     getResponseStats,
     getFormResponsesSummary,
     getResponseVersions,
+    downloadVersionFiles,
     getReviewComments
 }
 
@@ -60,6 +61,32 @@ function getResponseVersions(formId, responseId) {
         return {
             versions: [],
             error: extractErrorMessage(error),
+            statusCode: error.response && error.response.status
+        };
+    });
+}
+
+/** One zip of the files in a stored version of a response. */
+function downloadVersionFiles(formId, responseId, version) {
+    return axios.get(baseUrl + `/api/v1/forms/${formId}/responses/${responseId}/versions/${version}/files`, {
+        headers: authHeader(),
+        responseType: 'blob'
+    })
+    .then(function(response) {
+        const disposition = response.headers['content-disposition'] || '';
+        const match = disposition.match(/filename="?([^";]+)"?/);
+        return {
+            blob: response.data,
+            filename: match ? match[1] : `response-${responseId}-version-${version}-files.zip`,
+            error: '',
+            statusCode: response.status
+        };
+    })
+    .catch(async function(error) {
+        return {
+            blob: null,
+            filename: null,
+            error: await _extractBlobErrorMessage(error),
             statusCode: error.response && error.response.status
         };
     });

@@ -22,10 +22,12 @@ export function AnswerValue({ question, answer, language, emptyText }) {
   const type = question ? question.type : null;
 
   if (type === 'file') {
+    let fileName = null;
+    try { fileName = (JSON.parse(value) || {}).rename || null; } catch (_) { fileName = null; }
     return (
       <a href={getDownloadURL(value)} target="_blank" rel="noopener noreferrer"
          className="text-primary hover:underline">
-        {t('Uploaded File')}
+        <i className="fas fa-file-download mr-1" />{fileName || t('Uploaded File')}
       </a>
     );
   }

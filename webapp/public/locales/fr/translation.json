@@ -1,4 +1,5 @@
 {
+    "Download all files (version {{number}})": "Télécharger tous les fichiers (version {{number}})",
     "Only show this question once the decision is one of these": "N’afficher cette question qu’une fois la décision parmi celles-ci",
     "This type of file is not accepted. Use one of: {{types}}": "Ce type de fichier n’est pas accepté. Utilisez : {{types}}",
     "This type of file is not accepted": "Ce type de fichier n’est pas accepté",
