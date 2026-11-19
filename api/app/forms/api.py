@@ -1065,7 +1065,7 @@ class FormResponseAPI(restful.Resource):
                         db.session.add(new_answer)
 
             db.session.commit()
-            return serialize_response(response), 200
+            return _with_lock(response), 200
             
         except Exception as e:
             LOGGER.error(f"Error updating response for form {form_id}: {str(e)}")
@@ -1111,9 +1111,7 @@ class FormResponseAPI(restful.Resource):
                 if not response:
                     return {'message': 'Response not found'}, 404
                 
-                data = serialize_response(response)
-                data['locked'] = revision_lock.is_locked(response)
-                return data, 200
+                return _with_lock(response), 200
             
         except Exception as e:
             LOGGER.error(f"Error getting response for form {form_id}: {str(e)}")
@@ -1121,12 +1119,18 @@ class FormResponseAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
+def _with_lock(response):
+    """A response as its owner gets it back, saying whether it is locked."""
+    data = serialize_response(response)
+    data['locked'] = revision_lock.is_locked(response)
+    return data
+
+
 def _serialize_own_response(response):
     """A response as its owner sees it in their list: with its title (the
     answer to the review-identifier question, if the form has one) and its
     decision (the newest outcome linked to it), if any."""
-    data = serialize_response(response)
-    data['locked'] = revision_lock.is_locked(response)
+    data = _with_lock(response)
     language = request.args.get('language') or response.language or 'en'
     titles = identifiers(response, language)
     data['title'] = titles[0]['value'] if titles else None
@@ -1327,7 +1331,7 @@ class FormResponseSubmitAPI(restful.Resource):
 
             form_lifecycle.on_submitted(response)
 
-            return serialize_response(response), 200
+            return _with_lock(response), 200
             
         except Exception as e:
             LOGGER.error(f"Error submitting response {response_id}: {str(e)}")
@@ -1407,7 +1411,7 @@ class FormResponseWithdrawAPI(restful.Resource):
 
             form_lifecycle.on_withdrawn(response)
 
-            return serialize_response(response), 200
+            return _with_lock(response), 200
             
         except Exception as e:
             LOGGER.error(f"Error withdrawing response {response_id}: {str(e)}")

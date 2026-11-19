@@ -83,3 +83,33 @@ class RevisionLockTest(PaperDecisionTestCase):
         self.assertIsNone(validate_lock_until_revision({'lock_until_revision': ['ACCEPT_W_REVISION']}))
         self.assertIsNotNone(validate_lock_until_revision({'lock_until_revision': ['REVIEW']}))
         self.assertIsNotNone(validate_lock_until_revision({'lock_until_revision': 'ACCEPTED'}))
+
+    def test_an_unchanged_resubmission_locks_again(self):
+        self.seed_static_data()
+        self._lock()
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self.assertEqual(self._resubmit(), 200)
+        self.assertEqual(self._edit('Changed'), 403)
+
+    def test_the_submit_reply_says_the_paper_is_locked(self):
+        self.seed_static_data()
+        self._lock()
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self._edit('Revised')
+        status, data = self._json(
+            'post', '/api/v1/forms/{}/responses/{}/submit'.format(self.paper_form_id, self.paper_id),
+            self.author_headers)
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data['locked'])
+
+    def test_an_admin_unwithdraw_gives_an_open_draft(self):
+        self.seed_static_data()
+        self._lock()
+        self._json('post', '/api/v1/forms/{}/responses/{}/withdraw'.format(self.paper_form_id, self.paper_id),
+                   self.author_headers)
+        status, data = self._json(
+            'patch', '/api/v1/forms/{}/responses/{}/admin-status?event_id={}'.format(
+                self.paper_form_id, self.paper_id, self.event_id),
+            self.admin_headers, {'is_withdrawn': False})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self._edit('Fixed'), 200)

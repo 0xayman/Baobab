@@ -590,7 +590,7 @@ const FormPage = (props) => {
       {view === 'form' && currentResponse && currentResponse.locked && (
         <div className="mx-4 mb-2 flex items-center gap-3 p-4 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-sm text-left">
           <i className="fas fa-lock" />
-          {t('This submission is locked while it is under review. You can change it once the editors ask for a revision.')}
+          {t('This submission is locked while it is under review. You can change it once the editors reopen it.')}
         </div>
       )}
 
