@@ -219,6 +219,12 @@ def _notify_editors(paper_form, review_form):
                                 notify_roles_on_submit=['submissions-editor'])
 
 
+def _decision_options(paper_form):
+    """The paper form offers JAISD's four decisions."""
+    paper_form.settings = dict(paper_form.settings or {}, decision_options=[
+        'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'])
+
+
 def _set_answers(response, questions, values):
     existing = {a.question_id: a for a in response.answers if a.is_active}
     for key, value in values.items():
@@ -341,6 +347,7 @@ def seed_jaisd_demo(org_domain, reset):
     event = _event(org.id)
     paper_form, review_form, questions = _forms(event, users['editor'])
     _notify_editors(paper_form, review_form)
+    _decision_options(paper_form)
 
     _role(event, users['editor'], 'admin')
     _role(event, users['subeditor'], 'submissions-editor')

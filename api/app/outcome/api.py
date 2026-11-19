@@ -5,6 +5,7 @@ from flask import g, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.forms import system as form_system
+from app.forms.decision_options import decision_options
 from app.forms.models import FormResponse
 from app.outcome.models import Outcome, Status
 from app.outcome.repository import OutcomeRepository as outcome_repository
@@ -120,8 +121,16 @@ class OutcomeAPI(restful.Resource):
             response = _response_for_outcome(args['response_id'], args['user_id'], event_id, to_decide=True)
             if response is None:
                 return errors.OUTCOME_RESPONSE_NOT_VALID
+            options = decision_options(response.form)
+            if options is not None and status.name not in options:
+                return errors.OUTCOME_NOT_OFFERED
 
         try:
+            previous = (outcome_repository.get_latest_for_response(response.id)
+                        if response is not None else None)
+            # Re-recording a paper's current decision sends no second email.
+            unchanged = previous is not None and previous.status == status
+
             # Set existing outcomes to no longer be the latest outcome
             existing_outcomes = outcome_repository.get_all_by_user_for_event(args['user_id'], event_id)
             for existing_outcome in existing_outcomes:
@@ -139,7 +148,7 @@ class OutcomeAPI(restful.Resource):
             outcome_repository.add(outcome)
             db.session.commit()
 
-            if (status == Status.REJECTED or status == Status.WAITLIST):  # Email will be sent with offer for accepted candidates  
+            if (status == Status.REJECTED or status == Status.WAITLIST) and not unchanged:  # Email will be sent with offer for accepted candidates  
                 queue_email('outcome-rejected' if status == Status.REJECTED else 'outcome-waitlist',
                             user, event=event)
                 db.session.commit()

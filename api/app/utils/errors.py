@@ -128,6 +128,8 @@ OUTCOME_NOT_FOUND = (
     {'message': 'No outcome found for the given event'}, 404)
 OUTCOME_STATUS_NOT_VALID = (
     {'message': 'Invalid outcome status specified'}, 400)
+OUTCOME_NOT_OFFERED = (
+    {'message': "This decision is not one of the form's decision options"}, 400)
 OUTCOME_RESPONSE_NOT_VALID = (
     {'message': "The response is not this person's paper for the event, or is not submitted"}, 400)
 CANDIDATE_REJECTED = (

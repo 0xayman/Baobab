@@ -6,6 +6,16 @@ import { formServices } from '../../../services/form/form.service';
 // when the setting has never been saved.
 const DEFAULT_REVIEWS_REQUIRED = 3;
 
+// The decisions decision_options accepts (outcome status names). Labels are
+// translation keys.
+const DECISIONS = [
+  { value: 'ACCEPTED', label: 'Accept' },
+  { value: 'ACCEPT_W_REVISION', label: 'Accept with Minor Revision' },
+  { value: 'REJECT_W_ENCOURAGEMENT', label: 'Reject with Encouragement to Resubmit' },
+  { value: 'REJECTED', label: 'Reject' },
+  { value: 'WAITLIST', label: 'Waitlist' },
+];
+
 // The event roles notify_roles_on_submit accepts; matches EVENT_ROLES in
 // api/app/forms/notifications.py. Labels are translation keys.
 const NOTIFY_ROLES = [
@@ -163,6 +173,35 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
               description={t('Users can edit their responses after submitting. If disabled, responses cannot be edited once submitted.')}
             />
           </section>
+
+          {form.form_type === 'application' && (
+            <section className="mb-8">
+              <h3 className={sectionHeadingCls}>{t('Decisions')}</h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                {t('The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.')}
+              </p>
+              <div className="grid grid-cols-1 gap-2">
+                {DECISIONS.map(({ value, label }) => {
+                  const selected = form.settings.decision_options || [];
+                  return (
+                    <label key={value} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(value)}
+                        onChange={(e) => handleSettingsChange(
+                          'decision_options',
+                          e.target.checked
+                            ? DECISIONS.map(d => d.value).filter(v => v === value || selected.includes(v))
+                            : selected.filter(v => v !== value)
+                        )}
+                      />
+                      {t(label)}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="mb-8">
             <h3 className={sectionHeadingCls}>{t('Notifications')}</h3>
