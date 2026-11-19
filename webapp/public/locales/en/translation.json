@@ -1,4 +1,5 @@
 {
+    "Only show this question once the decision is one of these": "Only show this question once the decision is one of these",
     "This type of file is not accepted. Use one of: {{types}}": "This type of file is not accepted. Use one of: {{types}}",
     "This type of file is not accepted": "This type of file is not accepted",
     "Too many files": "Too many files",
