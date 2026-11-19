@@ -215,6 +215,28 @@ class AnswerValidationTest(ApiTestCase):
         self.assertTrue(has_at_most_decimal_places('3.5', 1))
         self.assertFalse(has_at_most_decimal_places('3.55', 1))
         self.assertFalse(has_at_most_decimal_places('abc', 2))
+        # Beyond Decimal's 28-digit precision, which made quantize() raise.
+        self.assertTrue(has_at_most_decimal_places('1e50', 0))
+        self.assertTrue(has_at_most_decimal_places('123456789012345678901234567890', 0))
+        self.assertFalse(has_at_most_decimal_places('nan', 2))
+
+    def test_decimal_places_setting_is_read_defensively(self):
+        from app.forms.models import decimal_places_setting
+        self.assertEqual(decimal_places_setting({'decimal_places': 0}), 0)
+        self.assertEqual(decimal_places_setting({'decimal_places': '2'}), 2)
+        self.assertIsNone(decimal_places_setting({}))
+        self.assertIsNone(decimal_places_setting({'decimal_places': ''}))
+        self.assertIsNone(decimal_places_setting({'decimal_places': 'abc'}))
+        self.assertIsNone(decimal_places_setting({'decimal_places': -1}))
+
+    def test_underscores_are_not_numbers(self):
+        self.seed_static_data()
+        form_id, [question_id] = self._build_form([{'type': 'numeric'}])
+        created = self._create_response(form_id, [{'question_id': question_id, 'value': '1_0'}])
+        response_id = json.loads(created.data)['id']
+        submitted = self._submit(form_id, response_id)
+        self.assertEqual(submitted.status_code, 400)
+        self.assertEqual(self._errors(submitted)[question_id], ValidationError.NOT_A_NUMBER.value)
 
     # ------------------------------------------------------------------
     # Word limits (replacing the old generated word-limit regex)

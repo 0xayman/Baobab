@@ -208,9 +208,22 @@ def has_at_most_decimal_places(value, places):
     decimal places. Trailing zeros don't count, so '3.0' has 0."""
     try:
         number = Decimal(str(value).strip())
-    except InvalidOperation:
+        if not number.is_finite():
+            return False
+        exponent = number.normalize().as_tuple().exponent
+    except (InvalidOperation, ValueError):
         return False
-    return number == number.quantize(Decimal(1).scaleb(-places))
+    return -exponent <= places
+
+
+def decimal_places_setting(settings):
+    """A numeric question's decimal_places as a whole number of at least 0, or
+    None when it is unset or unreadable (then decimals aren't limited)."""
+    try:
+        places = int(float(settings.get('decimal_places')))
+    except (TypeError, ValueError):
+        return None
+    return places if places >= 0 else None
 
 
 class ValidationError(str, enum.Enum):
@@ -758,14 +771,17 @@ class FormAnswer(db.Model):
         # so they have to be enforced somewhere other than the browser.
         if question.type in ('numeric', 'numeric-text'):
             try:
+                # Python reads '1_000' as a number; a browser doesn't.
+                if '_' in str(self.value):
+                    raise ValueError(self.value)
                 numeric_value = float(self.value)
             except (TypeError, ValueError):
                 return False, ValidationError.NOT_A_NUMBER
             # float() also reads 'nan' and 'inf', which pass every bound check.
             if not math.isfinite(numeric_value):
                 return False, ValidationError.NOT_A_NUMBER
-            decimal_places = settings.get('decimal_places')
-            if decimal_places is not None and not has_at_most_decimal_places(self.value, int(decimal_places)):
+            decimal_places = decimal_places_setting(settings)
+            if decimal_places is not None and not has_at_most_decimal_places(self.value, decimal_places):
                 return False, ValidationError.TOO_MANY_DECIMAL_PLACES
             min_value = settings.get('min_value')
             max_value = settings.get('max_value')

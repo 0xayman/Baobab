@@ -4,6 +4,8 @@
 
 // Multi-select answers are stored as a single separator-joined string. Shared
 // with the backend (see MULTI_VALUE_SEPARATOR in app/forms/models.py).
+export const MULTI_VALUE_SEPARATOR = ' ; ';
+
 // Whether the number written in `value` needs no more than `places` decimal
 // places. Trailing zeros don't count, so "3.0" has 0. Matches the server's
 // has_at_most_decimal_places in app/forms/models.py.
@@ -14,8 +16,6 @@ export const hasAtMostDecimalPlaces = (value, places) => {
   const exponent = Number((String(value).trim().match(/e([-+]?\d+)$/i) || [])[1] || 0);
   return Math.max(fraction.length - exponent, 0) <= places;
 };
-
-export const MULTI_VALUE_SEPARATOR = ' ; ';
 
 // Types that render no input, so they can never hold an answer and must never
 // be treated as required.
@@ -76,13 +76,15 @@ export function validateAnswer(question, value, language, t) {
   // Numeric bounds are configurable per question, so they need enforcing here
   // as well as on the server.
   if (question.type === 'numeric' || question.type === 'numeric-text') {
-    const numeric = parseFloat(value);
+    // Number() refuses '2,5' and '12abc', as the server does; parseFloat
+    // would read them as 2 and 12.
+    const numeric = Number(String(value).trim());
     if (!Number.isFinite(numeric)) {
       return t('Enter a number');
     }
-    if (settings.decimal_places !== undefined && settings.decimal_places !== null
-        && !hasAtMostDecimalPlaces(value, Number(settings.decimal_places))) {
-      return Number(settings.decimal_places) === 0
+    const places = parseInt(settings.decimal_places, 10);
+    if (Number.isInteger(places) && places >= 0 && !hasAtMostDecimalPlaces(value, places)) {
+      return places === 0
         ? t('Enter a whole number')
         : t('Use at most {{places}} decimal places', { places: settings.decimal_places });
     }
