@@ -1,6 +1,5 @@
 """The after_first_submit question setting: the question is hidden, and so not
-required, until its response has been submitted once. JAISD uses it for the
-letter to reviewers and the final-file upload."""
+required, until its response has been submitted once."""
 
 SETTING = 'after_first_submit'
 

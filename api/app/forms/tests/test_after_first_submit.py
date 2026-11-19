@@ -26,9 +26,20 @@ class AfterFirstSubmitTest(ReviewRoundsTestCase):
             self.author_headers)
 
     def test_the_first_submission_does_not_need_it(self):
-        # seed_static_data submits the paper without the letter.
         self.seed_static_data()
-        self.assertEqual(db.session.query(FormResponse).get(self.paper_id).version, 1)
+        # _submit_paper creates a new paper and submits it once, without the letter.
+        another = self._submit_paper('Another paper')
+        self.assertEqual(db.session.query(FormResponse).get(another).version, 1)
+
+    def test_resubmitting_after_a_withdrawal_needs_it(self):
+        self.seed_static_data()
+        status, data = self._json(
+            'post', '/api/v1/forms/{}/responses/{}/withdraw'.format(self.paper_form_id, self.paper_id),
+            self.author_headers)
+        self.assertEqual(status, 200, data)
+        status, data = self._submit()
+        self.assertEqual(status, 400)
+        self.assertIn(self.letter_id, [d['question_id'] for d in data['details']])
 
     def test_a_resubmission_needs_it(self):
         self.seed_static_data()
