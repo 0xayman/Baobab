@@ -9,6 +9,16 @@ import { resolveContentLanguage } from '../../utils/eventLanguages';
 import { ConfirmModal } from '../../components/Modal';
 import ResponseVersions from '../../components/form/ResponseVersions';
 
+// How a paper's decision reads to its author, as translation keys.
+const DECISION_LABELS = {
+  ACCEPTED: 'Accepted',
+  ACCEPT_W_REVISION: 'Accepted with Minor Revision',
+  REJECT_W_ENCOURAGEMENT: 'Rejected with Encouragement to Resubmit',
+  REJECTED: 'Rejected',
+  WAITLIST: 'Waitlist',
+  REVIEW: 'In Review'
+};
+
 /**
  * FormPage - Main page for responding to forms
  * Handles both single and multiple response modes
@@ -306,7 +316,20 @@ const FormPage = (props) => {
                         {t('Version {{number}}', { number: response.version })}
                       </span>
                     )}
+                    {response.decision && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
+                        <i className="fas fa-gavel text-xs"></i>
+                        {t(DECISION_LABELS[response.decision.status] || response.decision.status)}
+                        {response.decision.version && response.decision.version !== response.version
+                          ? ` (${t('Version {{number}}', { number: response.decision.version })})`
+                          : ''}
+                      </span>
+                    )}
                   </div>
+
+                  {response.title && (
+                    <p className="font-semibold text-foreground text-left">{response.title}</p>
+                  )}
                   
                   <div className="flex gap-4 text-xs text-muted-foreground flex-wrap">
                     <span className="flex items-center gap-1.5">
