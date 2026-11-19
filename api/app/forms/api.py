@@ -28,6 +28,7 @@ from app.forms import notifications as form_notifications
 from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
 from app.forms import after_first_submit
+from app.forms import revision_lock
 from app.forms import review_rounds
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
@@ -54,7 +55,8 @@ def _settings_error(settings):
     return (validate_linked_display(settings)
             or form_system.validate_review_settings(settings)
             or form_notifications.validate_notify_roles(settings)
-            or validate_decision_options(settings))
+            or validate_decision_options(settings)
+            or revision_lock.validate_lock_until_revision(settings))
 
 
 def _question_settings_error(sections_data):
@@ -1019,6 +1021,8 @@ class FormResponseAPI(restful.Resource):
             # Cannot update submitted response unless the form allows edits
             if response.is_submitted and not response.form.allow_edits:
                 return _error('Cannot update a submitted response', 400)
+            if revision_lock.is_locked(response):
+                return revision_lock.LOCKED
 
             # A submitted response stays submitted while it is edited. Silently
             # flipping is_submitted back to False here meant that saving a
@@ -1107,7 +1111,9 @@ class FormResponseAPI(restful.Resource):
                 if not response:
                     return {'message': 'Response not found'}, 404
                 
-                return serialize_response(response), 200
+                data = serialize_response(response)
+                data['locked'] = revision_lock.is_locked(response)
+                return data, 200
             
         except Exception as e:
             LOGGER.error(f"Error getting response for form {form_id}: {str(e)}")
@@ -1120,6 +1126,7 @@ def _serialize_own_response(response):
     answer to the review-identifier question, if the form has one) and its
     decision (the newest outcome linked to it), if any."""
     data = serialize_response(response)
+    data['locked'] = revision_lock.is_locked(response)
     language = request.args.get('language') or response.language or 'en'
     titles = identifiers(response, language)
     data['title'] = titles[0]['value'] if titles else None
@@ -1162,6 +1169,8 @@ class FormResponseSubmitAPI(restful.Resource):
 
             if response.is_submitted and not form.allow_edits:
                 return _error('This response has already been submitted', 400)
+            if revision_lock.is_locked(response):
+                return revision_lock.LOCKED
 
             access_error = form_lifecycle.check_can_respond(form, response.user_id)
             if access_error:

@@ -1914,5 +1914,8 @@
     "Share the answers with the applicant once their paper has a decision": "Share the answers with the applicant once their paper has a decision",
     "Journal Start Date": "Journal Start Date",
     "Journal start date is required": "Journal start date is required",
-    "Only show this question once the response has been submitted": "Only show this question once the response has been submitted"
+    "Only show this question once the response has been submitted": "Only show this question once the response has been submitted",
+    "This submission is locked while it is under review. You can change it once the editors ask for a revision.": "This submission is locked while it is under review. You can change it once the editors ask for a revision.",
+    "Lock until revision": "Lock until revision",
+    "Once submitted, a response stays locked until its latest decision is one of these. With none chosen, there is no lock.": "Once submitted, a response stays locked until its latest decision is one of these. With none chosen, there is no lock."
 }

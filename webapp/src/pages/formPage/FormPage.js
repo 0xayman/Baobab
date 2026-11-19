@@ -239,7 +239,7 @@ const FormPage = (props) => {
   // A submitted response is read-only when the form forbids post-submission
   // edits; otherwise it stays editable.
   const isCurrentResponseReadOnly = !!(
-    currentResponse && currentResponse.is_submitted && !formAllowsEdits
+    currentResponse && ((currentResponse.is_submitted && !formAllowsEdits) || currentResponse.locked)
   );
   const formName = form && form.name
     ? (form.name[contentLanguage] || form.name.en || Object.values(form.name)[0] || '')
@@ -388,8 +388,8 @@ const FormPage = (props) => {
                       className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors bg-surface-high text-foreground hover:bg-surface-high/80 border border-border w-full md:w-auto"
                       onClick={() => handleEditResponse(response)}
                     >
-                      <i className={formAllowsEdits ? 'fas fa-edit' : 'fas fa-eye'}></i>
-                      {formAllowsEdits ? t('Edit') : t('View')}
+                      <i className={formAllowsEdits && !response.locked ? 'fas fa-edit' : 'fas fa-eye'}></i>
+                      {formAllowsEdits && !response.locked ? t('Edit') : t('View')}
                     </button>
                   )}
                 </div>
@@ -449,7 +449,7 @@ const FormPage = (props) => {
                 {t('Earlier versions')}
               </button>
             )}
-            {allowEdits && !form.multiple_responses && (
+            {allowEdits && !form.multiple_responses && !(currentResponse && currentResponse.locked) && (
               <button
                 className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
                 onClick={handleEdit}
@@ -584,6 +584,13 @@ const FormPage = (props) => {
               language={contentLanguage}
             />
           </div>
+        </div>
+      )}
+
+      {view === 'form' && currentResponse && currentResponse.locked && (
+        <div className="mx-4 mb-2 flex items-center gap-3 p-4 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-sm text-left">
+          <i className="fas fa-lock" />
+          {t('This submission is locked while it is under review. You can change it once the editors ask for a revision.')}
         </div>
       )}
 

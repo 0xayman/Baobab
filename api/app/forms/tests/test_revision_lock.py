@@ -1,0 +1,85 @@
+"""lock_until_revision: a submitted paper is locked until a listed decision
+is made on its current version."""
+from app import db
+from app.forms.models import Form
+from app.forms.revision_lock import validate_lock_until_revision
+from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
+
+
+class RevisionLockTest(PaperDecisionTestCase):
+
+    def _lock(self, decisions=('ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'ACCEPTED')):
+        form = db.session.query(Form).get(self.paper_form_id)
+        form.settings = dict(form.settings or {}, lock_until_revision=list(decisions))
+        db.session.commit()
+
+    def _edit(self, title):
+        status, _ = self._json(
+            'put', '/api/v1/forms/{}/responses'.format(self.paper_form_id), self.author_headers,
+            {'response_id': self.paper_id, 'answers': [{'question_id': self.title_id, 'value': title}]})
+        return status
+
+    def _resubmit(self):
+        status, _ = self._json(
+            'post', '/api/v1/forms/{}/responses/{}/submit'.format(self.paper_form_id, self.paper_id),
+            self.author_headers)
+        return status
+
+    def test_without_the_setting_nothing_is_locked(self):
+        self.seed_static_data()
+        self.assertEqual(self._edit('Changed'), 200)
+        self.assertEqual(self._resubmit(), 200)
+
+    def test_a_submitted_paper_is_locked_until_a_revision_decision(self):
+        self.seed_static_data()
+        self._lock()
+        self.assertEqual(self._edit('Changed'), 403)
+        self.assertEqual(self._resubmit(), 403)
+
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self.assertEqual(self._edit('Revised'), 200)
+        self.assertEqual(self._resubmit(), 200)
+        # The new version locks again until its own decision.
+        self.assertEqual(self._edit('Again'), 403)
+
+    def test_a_decision_not_listed_keeps_it_locked(self):
+        self.seed_static_data()
+        self._lock()
+        self._decide('REJECTED', self.paper_id)
+        self.assertEqual(self._edit('Changed'), 403)
+
+    def test_withdrawing_does_not_get_round_the_lock(self):
+        self.seed_static_data()
+        self._lock()
+        status, data = self._json(
+            'post', '/api/v1/forms/{}/responses/{}/withdraw'.format(self.paper_form_id, self.paper_id),
+            self.author_headers)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self._edit('Changed'), 403)
+        self.assertEqual(self._resubmit(), 403)
+
+    def test_an_admin_unsubmit_reopens_the_paper(self):
+        self.seed_static_data()
+        self._lock()
+        status, data = self._json(
+            'patch', '/api/v1/forms/{}/responses/{}/admin-status?event_id={}'.format(
+                self.paper_form_id, self.paper_id, self.event_id),
+            self.admin_headers, {'is_submitted': False})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self._edit('Fixed the file'), 200)
+        self.assertEqual(self._resubmit(), 200)
+
+    def test_the_author_list_says_when_a_paper_is_locked(self):
+        self.seed_static_data()
+        self._lock()
+        status, data = self._json('get', '/api/v1/forms/{}/responses'.format(self.paper_form_id),
+                                  self.author_headers)
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data['responses'][0]['locked'])
+
+    def test_validation(self):
+        self.assertIsNone(validate_lock_until_revision({}))
+        self.assertIsNone(validate_lock_until_revision({'lock_until_revision': []}))
+        self.assertIsNone(validate_lock_until_revision({'lock_until_revision': ['ACCEPT_W_REVISION']}))
+        self.assertIsNotNone(validate_lock_until_revision({'lock_until_revision': ['REVIEW']}))
+        self.assertIsNotNone(validate_lock_until_revision({'lock_until_revision': 'ACCEPTED'}))
