@@ -449,7 +449,7 @@ class EventStatus extends Component {
     }
 
     if (event.status.outcome_status) {
-      return this.outcomeStatus(event);
+      return this.withSubmissionLink(this.outcomeStatus(event), event);
     }
 
     if (event.is_application_open) {
@@ -460,7 +460,27 @@ class EventStatus extends Component {
       return this.applicationOpeningStatus(event);
     }
 
-    return this.applicationClosedStatus(event);
+    return this.withSubmissionLink(this.applicationClosedStatus(event), event);
+  };
+
+  // A status with no button gets one back to the person's submission, if
+  // they have one; a journal open for submissions also offers a new one.
+  withSubmissionLink = (definition, event) => {
+    const hasSubmission = ["Submitted", "Withdrawn"].includes(event.status.application_status);
+    if (definition.link || !hasSubmission) return definition;
+    const isJournal = event.event_type === "JOURNAL";
+    const linked = {
+      ...definition,
+      shortText: isJournal ? this.props.t("View Submission(s)") : this.props.t("View Application"),
+      linkClass: "btn-secondary",
+      link: `${event.key}/apply`,
+    };
+    if (isJournal && event.is_application_open) {
+      linked.submissionShortText = this.props.t("New submission");
+      linked.submissionLinkClass = "btn-primary";
+      linked.submissionLink = `${event.key}/apply/new`;
+    }
+    return linked;
   };
 
   renderButton = (definition) => {

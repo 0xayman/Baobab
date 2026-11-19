@@ -18,7 +18,8 @@ from app.forms.models import (
 from app.forms.visibility import VisibilityEvaluator
 from app.forms.linked_display import validate_linked_display
 from app.forms.system import review_setting
-from app.forms.review_serializers import review_status, serialize_review
+from app.forms.review_serializers import identifiers, review_status, serialize_review
+from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
@@ -1079,7 +1080,7 @@ class FormResponseAPI(restful.Resource):
                     return {'responses': []}, 200
                 
                 return {
-                    'responses': [serialize_response(r) for r in responses]
+                    'responses': [_serialize_own_response(r) for r in responses]
                 }, 200
             else:
                 # Return single response (latest unsubmitted or most recent)
@@ -1091,12 +1092,29 @@ class FormResponseAPI(restful.Resource):
                 if not response:
                     return {'message': 'Response not found'}, 404
                 
-                return serialize_response(response), 200
+                return _serialize_own_response(response), 200
             
         except Exception as e:
             LOGGER.error(f"Error getting response for form {form_id}: {str(e)}")
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
+
+
+def _serialize_own_response(response):
+    """A response as its owner sees it in their list: with its title (the
+    answer to the review-identifier question, if the form has one) and its
+    decision (the newest outcome linked to it), if any."""
+    data = serialize_response(response)
+    language = request.args.get('language') or response.language or 'en'
+    titles = identifiers(response, language)
+    data['title'] = titles[0]['value'] if titles else None
+    outcome = outcome_repository.get_latest_for_response(response.id)
+    data['decision'] = {
+        'status': outcome.status.name,
+        'timestamp': outcome.timestamp.isoformat(),
+        'version': outcome.form_response_version,
+    } if outcome else None
+    return data
 
 
 class FormResponseSubmitAPI(restful.Resource):
