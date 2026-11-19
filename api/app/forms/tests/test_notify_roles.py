@@ -85,6 +85,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
 
         self.assertEqual((first.status_code, second.status_code), (200, 200))
         self.assertEqual(data['version'], 1)
+        self.assertTrue(data['unchanged'])
         self.assertEqual(len(self._editor_emails()), 1)
         self.assertEqual(len(self._confirmations()), 1)
         # Nothing about the submission changed, its time included.
