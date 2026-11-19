@@ -28,6 +28,7 @@ from app.forms import notifications as form_notifications
 from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
 from app.forms import after_first_submit
+from app.forms import after_decision
 from app.forms import revision_lock
 from app.forms import review_rounds
 from app.forms.mixins import (
@@ -66,7 +67,8 @@ def _question_settings_error(sections_data):
         for question_data in section_data.get('questions', []):
             error = (shared_reviews.validate_question_settings(
                          question_data.get('type'), question_data.get('settings'))
-                     or after_first_submit.validate_question_settings(question_data.get('settings')))
+                     or after_first_submit.validate_question_settings(question_data.get('settings'))
+                     or after_decision.validate_question_settings(question_data.get('settings')))
             if error:
                 return error
     return None
@@ -1123,6 +1125,8 @@ def _with_lock(response):
     """A response as its owner gets it back, saying whether it is locked."""
     data = serialize_response(response)
     data['locked'] = revision_lock.is_locked(response)
+    # The renderer shows after_decision questions from this.
+    data['decision_status'] = after_decision.latest_decision_status(response)
     return data
 
 
@@ -1245,6 +1249,8 @@ class FormResponseSubmitAPI(restful.Resource):
 
                     if question_visible and after_first_submit.hidden_before_first_submit(question, response):
                         question_visible = False
+                    if question_visible and after_decision.hidden_until_decision(question, response):
+                        question_visible = False
                     
                     if not question_visible:
                         continue
@@ -1304,6 +1310,8 @@ class FormResponseSubmitAPI(restful.Resource):
                         continue
 
                 if after_first_submit.hidden_before_first_submit(answer.question, response):
+                    continue
+                if after_decision.hidden_until_decision(answer.question, response):
                     continue
                 
                 # Validate the answer
