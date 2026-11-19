@@ -120,6 +120,18 @@ def _notify_staff(response):
         _queue('response-submitted-staff', member, form.event, {'submission': response})
 
 
+def _title(response, language):
+    """The response's title for an email, or '' - never an error, because the
+    submission it accompanies has already been saved."""
+    from app.forms.review_serializers import identifiers
+    try:
+        titles = identifiers(response, language)
+        return str(titles[0]['value']) if titles else ''
+    except Exception as e:  # noqa: BLE001 - an email detail must not fail the submit
+        LOGGER.error('Could not read the title of response {}: {}'.format(response.id, e))
+        return ''
+
+
 def on_submitted(response):
     form = response.form
     _notify_staff(response)
@@ -131,10 +143,8 @@ def on_submitted(response):
     sections = answer_sections(response, language)
 
     if form.form_type == form_system.APPLICATION:
-        from app.forms.review_serializers import identifiers
-        titles = identifiers(response, language)
         context = {'response': {'applicant': user, 'sections': sections,
-                                'title': titles[0]['value'] if titles else '',
+                                'title': _title(response, language),
                                 'version': response.version}}
         _queue('application-submitted', user, event, context)
     else:
