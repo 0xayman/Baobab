@@ -1908,5 +1908,8 @@
     "The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.": "The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.",
     "New submission": "New submission",
     "Record this decision: {{decision}}": "Record this decision: {{decision}}",
-    "Notify the applicant by email": "Notify the applicant by email"
+    "Notify the applicant by email": "Notify the applicant by email",
+    "Reviewer {{number}}": "Reviewer {{number}}",
+    "No reviews have been shared with you yet.": "No reviews have been shared with you yet.",
+    "Share the answers with the applicant once their paper has a decision": "Share the answers with the applicant once their paper has a decision"
 }

@@ -26,6 +26,7 @@ from app.forms import lifecycle as form_lifecycle
 from app.forms import versions as form_versions
 from app.forms import notifications as form_notifications
 from app.forms.decision_options import validate_decision_options
+from app.forms import shared_reviews
 from app.forms import review_rounds
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
@@ -53,6 +54,18 @@ def _settings_error(settings):
             or form_system.validate_review_settings(settings)
             or form_notifications.validate_notify_roles(settings)
             or validate_decision_options(settings))
+
+
+def _question_settings_error(sections_data):
+    """An error message if any question's settings in a structure update are
+    malformed, else None."""
+    for section_data in sections_data or []:
+        for question_data in section_data.get('questions', []):
+            error = shared_reviews.validate_question_settings(
+                question_data.get('type'), question_data.get('settings'))
+            if error:
+                return error
+    return None
 
 
 def serialize_form(form, language='en', include_inactive=False):
@@ -599,7 +612,7 @@ class FormStructureAPI(restful.Resource):
                 args['linked_form_id'], form.event_id
             ):
                 return _error('Linked form must belong to the same event', 400)
-            settings_error = _settings_error(args.get('settings'))
+            settings_error = _settings_error(args.get('settings')) or _question_settings_error(args.get('sections'))
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -1325,6 +1338,26 @@ class FormResponseVersionsAPI(restful.Resource):
 
         except Exception as e:
             LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")
+            LOGGER.error(traceback.format_exc())
+            return errors.DB_NOT_AVAILABLE
+
+
+class FormResponseReviewCommentsAPI(restful.Resource):
+    """The review answers shared with a paper's author (see
+    app.forms.shared_reviews). Only the paper's owner can read them; anyone
+    else gets 404."""
+
+    @auth_required
+    def get(self, form_id, response_id):
+        try:
+            response = db.session.query(FormResponse).filter_by(id=response_id, form_id=form_id).first()
+            if response is None or response.user_id != g.current_user['id']:
+                return _error('Response not found', 404)
+            language = request.args.get('language') or response.language or 'en'
+            return shared_reviews.shared_review_answers(response, language), 200
+
+        except Exception as e:
+            LOGGER.error(f"Error listing review comments of response {response_id}: {str(e)}")
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
