@@ -45,13 +45,50 @@ ACCOUNTS = {
 # key, type, en headline, fr headline, options, settings
 LETTER_KEY = 'letter_to_reviewers'
 
+MANUSCRIPT_KEY = 'manuscript'
+SOURCES_KEY = 'final_sources'
+REVISION_DECISIONS = ['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT']
+
+# The files JAISD asks for, as on its live Ethics collection: the manuscript
+# as a PDF at every round (a new one once a decision sends the paper back),
+# a point-by-point letter to reviewers as a PDF when a revision is asked for,
+# and the editable Word or zipped LaTeX sources once the paper is accepted.
 PAPER_QUESTIONS = [
     (REVIEW_IDENTIFIER_KEY, 'short-text', 'Title', 'Titre', None, None),
     ('abstract', 'long-text', 'Abstract', 'Résumé', None, None),
     ('keywords', 'short-text', 'Keywords', 'Mots-clés', None, None),
-    (LETTER_KEY, 'long-text', 'Letter to reviewers', 'Lettre aux évaluateurs', None,
-     {'after_first_submit': True}),
+    (MANUSCRIPT_KEY, 'file', 'Manuscript (PDF)', 'Manuscrit (PDF)', None,
+     {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'new_file_each_version': True}),
+    (LETTER_KEY, 'file', 'Letter to reviewers (PDF)', 'Lettre aux évaluateurs (PDF)', None,
+     {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'after_first_submit': True,
+      'after_decision': REVISION_DECISIONS, 'new_file_each_version': True}),
+    (SOURCES_KEY, 'file', 'Final source files (Word .docx or zipped LaTeX)',
+     'Fichiers sources finaux (Word .docx ou LaTeX zippé)', None,
+     {'accepted_extensions': ['.docx', '.zip'], 'max_file_size_mb': 30, 'after_decision': ['ACCEPTED']}),
 ]
+
+# A "red flag" when an author ignores the submission rules (João, 23 Oct).
+KEYWORDS_RULE = {
+    'en': ('3 to 6 keywords, separated by commas.', 'Enter 3 to 6 keywords, separated by commas.'),
+    'fr': ('3 à 6 mots-clés, séparés par des virgules.', 'Saisissez 3 à 6 mots-clés, séparés par des virgules.'),
+}
+KEYWORDS_PATTERN = r'\s*[^,]+(\s*,\s*[^,]+){2,5}\s*'
+
+OVERLEAF_EN = ('https://www.overleaf.com/latex/templates/'
+               'journal-of-artificial-intelligence-for-sustainable-development/zntcntqgtkdr')
+OVERLEAF_OTHER = ('https://www.overleaf.com/latex/templates/'
+                  'journal-of-artificial-intelligence-for-sustainable-development-jaisd-non-english-version/htbpxhwpzwnt')
+PAPER_SECTION_TEXT = {
+    'en': ('Prepare your paper with the JAISD template on Overleaf: [English version]({}) or '
+           '[non-English version]({}). Upload the manuscript as a PDF of up to 30 MB. Once a decision asks '
+           'for a revision, upload the revised PDF and a point-by-point letter to the reviewers; once your '
+           'paper is accepted, upload its Word file or zipped LaTeX sources.').format(OVERLEAF_EN, OVERLEAF_OTHER),
+    'fr': ('Préparez votre article avec le modèle JAISD sur Overleaf : [version anglaise]({}) ou '
+           '[version non anglaise]({}). Téléversez le manuscrit en PDF, jusqu’à 30 Mo. Lorsqu’une décision '
+           'demande une révision, téléversez le PDF révisé et une lettre de réponse point par point aux '
+           'évaluateurs ; une fois l’article accepté, téléversez son fichier Word ou ses sources LaTeX '
+           'zippées.').format(OVERLEAF_EN, OVERLEAF_OTHER),
+}
 
 AUTHOR_COMMENTS_KEY = 'author_comments'
 
@@ -253,6 +290,35 @@ def _add_question(form, spec):
     db.session.expire(form, ['questions'])
 
 
+def _paper_files(paper_form):
+    """The paper form's file questions, keyword rule and Overleaf links, in
+    PAPER_QUESTIONS order, also on a journal seeded before they existed (its
+    letter to reviewers was a text box)."""
+    specs = {spec[0]: spec for spec in PAPER_QUESTIONS}
+    for spec in PAPER_QUESTIONS[3:]:
+        _add_question(paper_form, spec)
+    for question in paper_form.questions:
+        if question.key not in specs:
+            continue
+        key, qtype, en, fr, _, settings = specs[question.key]
+        question.order = PAPER_QUESTIONS.index(specs[key]) + 1
+        if settings:
+            question.type = qtype
+            question.settings = dict(settings)
+            question.is_required = True
+            for translation in question.translations:
+                translation.headline = en if translation.language == 'en' else fr
+        if key == 'keywords':
+            for translation in question.translations:
+                description, message = KEYWORDS_RULE.get(translation.language, KEYWORDS_RULE['en'])
+                translation.description = description
+                translation.validation_regex = KEYWORDS_PATTERN
+                translation.validation_text = message
+    for translation in paper_form.sections[0].translations:
+        translation.description = PAPER_SECTION_TEXT.get(translation.language, PAPER_SECTION_TEXT['en'])
+    db.session.flush()
+
+
 def _limit_score(review_form):
     """The score is a whole number from 1 to 5, also on a journal seeded
     before the limits were added."""
@@ -394,12 +460,7 @@ def seed_jaisd_demo(org_domain, reset):
     _decision_options(paper_form)
     _share_review_comments(review_form)
     _limit_score(review_form)
-    # Shown to authors from their second submission on, and optional so a
-    # small fix can be resubmitted without one.
-    _add_question(paper_form, PAPER_QUESTIONS[-1])
-    for question in paper_form.questions:
-        if question.key == LETTER_KEY:
-            question.is_required = False
+    _paper_files(paper_form)
 
     _role(event, users['editor'], 'admin')
     _role(event, users['subeditor'], 'submissions-editor')
