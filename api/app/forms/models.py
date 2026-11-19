@@ -226,8 +226,28 @@ def uploaded_file_names(value):
     except (TypeError, ValueError):
         return [None] if value else []
     items = parsed if isinstance(parsed, list) else [parsed]
-    return [(item.get('rename') or item.get('name')) if isinstance(item, dict) else None
+    # 'rename' is the uploaded file's own name; a multi-file item's 'name' is
+    # the label the applicant typed, so it says nothing about the file type.
+    return [item.get('rename') if isinstance(item, dict) else None
             for item in items if item]
+
+
+def normalise_extensions(extensions):
+    """Accepted extensions as lowercase '.ext' strings, whatever spacing,
+    case or missing dot they were saved with."""
+    result = []
+    for extension in extensions or []:
+        extension = str(extension).strip().lower()
+        if extension:
+            result.append(extension if extension.startswith('.') else '.' + extension)
+    return result
+
+
+def has_extension(name, extensions):
+    """Whether file `name` ends in one of `extensions` (normalised)."""
+    if '.' not in name:
+        return False
+    return '.' + name.rsplit('.', 1)[1].strip().lower() in extensions
 
 
 def decimal_places_setting(settings):
@@ -810,8 +830,10 @@ class FormAnswer(db.Model):
         # too, but an upload can be made without it.
         if question.type in ('file', 'multi-file'):
             names = uploaded_file_names(self.value)
-            extensions = [e.lower() for e in (settings.get('accepted_extensions') or []) if e]
-            if extensions and any(name and not name.lower().endswith(tuple(extensions)) for name in names):
+            extensions = normalise_extensions(settings.get('accepted_extensions'))
+            # A name can be missing on answers saved before names were kept;
+            # those are let through rather than blocking a resubmit.
+            if extensions and any(name and not has_extension(name, extensions) for name in names):
                 return False, ValidationError.FILE_TYPE_NOT_ALLOWED
             max_files = settings.get('max_files')
             if question.type == 'multi-file' and max_files and len(names) > int(max_files):

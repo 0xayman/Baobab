@@ -13,6 +13,14 @@ import MarkdownRenderer from '../../../components/MarkdownRenderer';
 import { fileService } from '../../../services/file/file.service';
 import { countWords } from '../utils/validation';
 
+
+// Accepted extensions as lowercase ".ext" strings, however they were saved;
+// matches normalise_extensions in app/forms/models.py.
+const acceptedExtensions = (settings) => ((settings && settings.accepted_extensions) || [])
+  .map(ext => String(ext).trim().toLowerCase())
+  .filter(Boolean)
+  .map(ext => (ext.startsWith('.') ? ext : '.' + ext));
+
 const QuestionRenderer = ({
   question,
   value,
@@ -64,8 +72,9 @@ const QuestionRenderer = ({
   const handleUploadFile = useCallback((file) => {
     // The picker's accept list is only a filter the user can switch off, so
     // check the type here too; the server checks it again on submit.
-    const accepted = ((question.settings || {}).accepted_extensions || []).filter(Boolean);
-    if (file && accepted.length && !accepted.some(ext => file.name.toLowerCase().endsWith(ext.toLowerCase()))) {
+    const accepted = acceptedExtensions(question.settings);
+    const fileExtension = file && file.name.includes('.') ? '.' + file.name.split('.').pop().trim().toLowerCase() : '';
+    if (file && accepted.length && !accepted.includes(fileExtension)) {
       setUploadError(t('This type of file is not accepted. Use one of: {{types}}', { types: accepted.join(', ') }));
       return Promise.resolve(null);
     }
@@ -187,7 +196,7 @@ const QuestionRenderer = ({
             errorText={validationError || uploadError} uploading={uploading}
             uploadPercentComplete={uploadPercentComplete} uploadFile={handleUploadFile} uploaded={uploaded}
             disabled={disabled}
-            options={settings.accepted_extensions ? { accept: settings.accepted_extensions.join(',') } : null} />
+            options={acceptedExtensions(settings).length ? { accept: acceptedExtensions(settings).join(',') } : null} />
         );
       case 'multi-file':
         return (
@@ -196,8 +205,8 @@ const QuestionRenderer = ({
             placeholder={placeholder} disabled={disabled}
             // The editor saves max_files; the shared component (also used by the
             // legacy forms) reads num_uploads.
-            options={{ ...settings, num_uploads: settings.max_files || settings.num_uploads,
-              accept: (settings.accepted_extensions || []).join(',') || undefined }} />
+            options={{ ...settings, max_uploads: settings.max_files,
+              accept: acceptedExtensions(settings).join(',') || undefined }} />
         );
       case 'country':
         return (

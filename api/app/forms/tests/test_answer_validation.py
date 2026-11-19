@@ -257,6 +257,14 @@ class AnswerValidationTest(ApiTestCase):
                 self.assertEqual(self._errors(submitted)[question_id],
                                  ValidationError.FILE_TYPE_NOT_ALLOWED.value)
 
+    def test_extensions_saved_loosely_still_match(self):
+        from app.forms.models import normalise_extensions, has_extension
+        extensions = normalise_extensions([' PDF', '.Docx ', '', 'zip'])
+        self.assertEqual(extensions, ['.pdf', '.docx', '.zip'])
+        self.assertTrue(has_extension('Paper.PDF', extensions))
+        self.assertFalse(has_extension('notpdf', extensions))
+        self.assertFalse(has_extension('paper.xpdf', extensions))
+
     def test_any_file_type_without_the_setting(self):
         self.seed_static_data()
         form_id, [question_id] = self._build_form([{'type': 'file'}])
@@ -282,7 +290,7 @@ class AnswerValidationTest(ApiTestCase):
     def test_uploaded_file_names(self):
         from app.forms.models import uploaded_file_names
         self.assertEqual(uploaded_file_names(self._file('a.pdf')), ['a.pdf'])
-        self.assertEqual(uploaded_file_names('[{"rename": "a.pdf"}, {"name": "b.zip"}]'), ['a.pdf', 'b.zip'])
+        self.assertEqual(uploaded_file_names('[{"rename": "a.pdf"}, {"name": "My CV"}]'), ['a.pdf', None])
         self.assertEqual(uploaded_file_names('bare-blob-id'), [None])
         self.assertEqual(uploaded_file_names(''), [])
 
