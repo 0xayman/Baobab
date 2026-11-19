@@ -136,12 +136,17 @@ const FormRenderer = ({
     return true;
   }, [answersDict, userTags]);
 
+  // A question marked after_first_submit stays hidden until the response has
+  // been submitted once (its version is 0 until then).
+  const submittedBefore = !!(response && response.version > 0);
+
   const isQuestionVisible = useCallback((question, section) => {
     if (!isSectionVisible(section)) return false;
     if (question.dependency_expression && !evaluateDependency(question.dependency_expression, answersDict)) return false;
     if (question.tag_expression && !evaluateVisibilityExpression(question.tag_expression, userTags)) return false;
+    if (question.settings && question.settings.after_first_submit && !submittedBefore) return false;
     return true;
-  }, [answersDict, isSectionVisible, userTags]);
+  }, [answersDict, isSectionVisible, userTags, submittedBefore]);
 
   const visibleSections = useMemo(() => sections.filter(isSectionVisible), [sections, isSectionVisible]);
 

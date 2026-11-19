@@ -1911,5 +1911,6 @@
     "Notify the applicant by email": "Notify the applicant by email",
     "Reviewer {{number}}": "Reviewer {{number}}",
     "No reviews have been shared with you yet.": "No reviews have been shared with you yet.",
-    "Share the answers with the applicant once their paper has a decision": "Share the answers with the applicant once their paper has a decision"
+    "Share the answers with the applicant once their paper has a decision": "Share the answers with the applicant once their paper has a decision",
+    "Only show this question once the response has been submitted": "Only show this question once the response has been submitted"
 }

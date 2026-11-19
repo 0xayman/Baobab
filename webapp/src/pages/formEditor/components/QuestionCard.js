@@ -271,6 +271,20 @@ const QuestionCard = memo(({
           </label>
         )}
 
+        {!['information', 'sub-heading'].includes(question.type) && (
+          <label className="flex items-center gap-2 mt-3 text-sm text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!(question.settings && question.settings.after_first_submit)}
+              onChange={(e) => handleSettingsChange({
+                ...(question.settings || {}),
+                after_first_submit: e.target.checked ? true : undefined
+              })}
+            />
+            {t('Only show this question once the response has been submitted')}
+          </label>
+        )}
+
         {hasCountrySettings && (
           <CountryEditor
             settings={question.settings && question.settings.countryOptions}

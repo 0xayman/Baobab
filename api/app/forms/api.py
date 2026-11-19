@@ -27,6 +27,7 @@ from app.forms import versions as form_versions
 from app.forms import notifications as form_notifications
 from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
+from app.forms import after_first_submit
 from app.forms import review_rounds
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
@@ -61,8 +62,9 @@ def _question_settings_error(sections_data):
     malformed, else None."""
     for section_data in sections_data or []:
         for question_data in section_data.get('questions', []):
-            error = shared_reviews.validate_question_settings(
-                question_data.get('type'), question_data.get('settings'))
+            error = (shared_reviews.validate_question_settings(
+                         question_data.get('type'), question_data.get('settings'))
+                     or after_first_submit.validate_question_settings(question_data.get('settings')))
             if error:
                 return error
     return None
@@ -1227,6 +1229,9 @@ class FormResponseSubmitAPI(restful.Resource):
                             question.tag_expression,
                             user_tags
                         )
+
+                    if question_visible and after_first_submit.hidden_before_first_submit(question, response):
+                        question_visible = False
                     
                     if not question_visible:
                         continue
@@ -1284,6 +1289,9 @@ class FormResponseSubmitAPI(restful.Resource):
                     )
                     if not question_visible:
                         continue
+
+                if after_first_submit.hidden_before_first_submit(answer.question, response):
+                    continue
                 
                 # Validate the answer
                 is_valid, error = answer.validate(response.language)
