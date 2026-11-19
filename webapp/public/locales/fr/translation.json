@@ -1911,5 +1911,7 @@
     "Reviewer {{number}}": "Évaluateur {{number}}",
     "No reviews have been shared with you yet.": "Aucune évaluation ne vous a encore été communiquée.",
     "Share the answers with the applicant once their paper has a decision": "Communiquer les réponses au candidat une fois qu'une décision a été prise sur son article",
+    "Journal Start Date": "Date de début de la revue",
+    "Journal start date is required": "La date de début de la revue est obligatoire",
     "Only show this question once the response has been submitted": "Afficher cette question seulement une fois la réponse soumise"
 }
