@@ -1121,12 +1121,14 @@ class FormResponseAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
-def _with_lock(response):
-    """A response as its owner gets it back, saying whether it is locked."""
+def _with_lock(response, decision_status=False):
+    """A response as its owner gets it back, saying whether it is locked and
+    (for the renderer's after_decision questions) its latest decision's
+    status. Pass decision_status when the caller has already looked it up."""
     data = serialize_response(response)
     data['locked'] = revision_lock.is_locked(response)
-    # The renderer shows after_decision questions from this.
-    data['decision_status'] = after_decision.latest_decision_status(response)
+    data['decision_status'] = (after_decision.latest_decision_status(response)
+                               if decision_status is False else decision_status)
     return data
 
 
@@ -1134,11 +1136,11 @@ def _serialize_own_response(response):
     """A response as its owner sees it in their list: with its title (the
     answer to the review-identifier question, if the form has one) and its
     decision (the newest outcome linked to it), if any."""
-    data = _with_lock(response)
+    outcome = outcome_repository.get_latest_for_response(response.id)
+    data = _with_lock(response, outcome.status.name if outcome is not None else None)
     language = request.args.get('language') or response.language or 'en'
     titles = identifiers(response, language)
     data['title'] = titles[0]['value'] if titles else None
-    outcome = outcome_repository.get_latest_for_response(response.id)
     data['decision'] = {
         'status': outcome.status.name,
         'timestamp': outcome.timestamp.isoformat(),
