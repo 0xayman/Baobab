@@ -66,6 +66,29 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual(len(subjects), 2)
         self.assertTrue(subjects[1].startswith('Version 2 submitted: Application'))
 
+    def test_the_authors_confirmation_names_a_resubmitted_version(self):
+        # Test events override this email with placeholder text; use the default.
+        from app.email_template.models import EmailTemplate
+        db.session.query(EmailTemplate).filter_by(key='application-submitted').delete()
+        db.session.commit()
+        response_id = self._application(self.applicant_id, title='Flood maps', submitted=False)
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+        answer = db.session.query(FormAnswer).filter_by(
+            response_id=response_id, question_id=self.identifier_q_id).first()
+        answer.value = 'Flood maps from radar'
+        db.session.commit()
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+
+        confirmations = (db.session.query(OutboxMessage)
+                         .filter_by(channel='email', template_key='application-submitted').all())
+        first, second = sorted(confirmations, key=lambda m: m.id)
+        # A first submission keeps the wording it always had.
+        self.assertIn('Thank you for applying to', first.body_text)
+        self.assertNotIn('version', first.subject.lower())
+        self.assertIn('Version 2 of your submission', second.subject)
+        self.assertIn('Thank you for submitting version 2 of "Flood maps from radar"', second.body_text)
+        self.assertNotIn('Thank you for applying', second.body_text)
+
     def test_a_submitted_review_emails_the_review_forms_roles(self):
         self._set_roles(self.review_form_id, ['submissions-editor'])
         application_id = self._application(self.applicant_id, title='Flood maps')

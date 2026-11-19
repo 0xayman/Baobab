@@ -131,7 +131,11 @@ def on_submitted(response):
     sections = answer_sections(response, language)
 
     if form.form_type == form_system.APPLICATION:
-        context = {'response': {'applicant': user, 'sections': sections}}
+        from app.forms.review_serializers import identifiers
+        titles = identifiers(response, language)
+        context = {'response': {'applicant': user, 'sections': sections,
+                                'title': titles[0]['value'] if titles else '',
+                                'version': response.version}}
         _queue('application-submitted', user, event, context)
     else:
         answers = [pair for section in sections for pair in section['answers']]
