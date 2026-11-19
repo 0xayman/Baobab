@@ -42,9 +42,15 @@ const FormRenderer = ({
   autoSaveInterval = 0,
   userTags = [],
   isPreview = false,
-  onAnswersChange = null
+  onAnswersChange = null,
+  // Once submitted, only offer Submit again after something has changed, so
+  // a second click can't send the same answers twice.
+  resubmitNeedsChanges = false
 }) => {
   const { t } = useTranslation();
+  // State updates land on the next render, so two clicks in quick succession
+  // can both see isSubmitting as false; a ref is set at once.
+  const submittingRef = useRef(false);
   const rootRef = useRef(null);
 
   const [answers, setAnswers] = useState([]);
@@ -54,6 +60,8 @@ const FormRenderer = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  // Unlike isDirty, a saved draft doesn't clear this: only a submit does.
+  const [changedSinceSubmit, setChangedSinceSubmit] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showConfirmationPage, setShowConfirmationPage] = useState(false);
@@ -179,6 +187,7 @@ const FormRenderer = ({
       return [...prevAnswers, newAnswer];
     });
     setIsDirty(true);
+    setChangedSinceSubmit(true);
     setSaveSuccess(false);
     if (hasValidated && validationErrors[question.id]) {
       setValidationErrors(prev => { const u = { ...prev }; delete u[question.id]; return u; });
@@ -265,12 +274,15 @@ const FormRenderer = ({
       return;
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     try {
       const result = await onSubmit({ answers, is_submitted: true });
       if (!result || result.success) {
         setIsDirty(false);
+        setChangedSinceSubmit(false);
         return;
       }
       setSubmitError(result.error || t('Failed to submit'));
@@ -287,6 +299,7 @@ const FormRenderer = ({
     } catch (error) {
       setSubmitError(error.message || t('Failed to submit'));
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [answers, answersDict, language, onSubmit, pagePerSection, scrollToFirstError, t, visibilityFor, visibleSections]);
@@ -475,12 +488,14 @@ const FormRenderer = ({
                 {t('Next')}<i className="fas fa-arrow-right"></i>
               </button>
             ) : (
-              <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly}>
+              <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly || (resubmitNeedsChanges && !changedSinceSubmit)}
+                title={resubmitNeedsChanges && !changedSinceSubmit ? t('Already submitted. Change an answer to submit again.') : undefined}>
                 {isSubmitting ? <><Spinner />{t('Submitting...')}</> : <><i className="fas fa-check"></i>{t('Submit')}</>}
               </button>
             )
           ) : (
-            <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly}>
+            <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly || (resubmitNeedsChanges && !changedSinceSubmit)}
+                title={resubmitNeedsChanges && !changedSinceSubmit ? t('Already submitted. Change an answer to submit again.') : undefined}>
               {isSubmitting ? <><Spinner />{t('Submitting...')}</> : <><i className="fas fa-check"></i>{t('Submit')}</>}
             </button>
           )}
