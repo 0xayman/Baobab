@@ -539,6 +539,29 @@ class ReviewAssignmentView(View):
         return {'count': count, 'url': ctx.event_url(ctx.event, 'reviewlist')}
 
 
+class PaperView(View):
+    """Built from the paper (application FormResponse) a decision is on."""
+    label = _text('Paper', 'Article')
+    fields = {
+        'title': Field(STRING, _text('Title of the paper, if the form has one', "Titre de l'article, si le formulaire en a un"),
+                       'Mapping flood risk from radar images'),
+        'version': Field(NUMBER, _text('Version of the paper the decision is on',
+                                       "Version de l'article sur laquelle porte la décision"), 2),
+        'url': Field(URL, _text("Link to the author's submissions", "Lien vers les soumissions de l'auteur"),
+                     'https://baobab.deeplearningindaba.com/jaisd/apply'),
+    }
+
+    @classmethod
+    def values(cls, response, ctx):
+        from app.forms.review_serializers import identifiers
+        titles = identifiers(response, ctx.language)
+        return {
+            'title': titles[0]['value'] if titles else '',
+            'version': response.version,
+            'url': ctx.event_url(response.form.event, 'apply'),
+        }
+
+
 class SubmissionView(View):
     """Built from a submitted FormResponse, for the staff a form notifies."""
     label = _text('Submission', 'Soumission')

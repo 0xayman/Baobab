@@ -37,6 +37,15 @@ const DECISION_LABELS = {
   WAITLIST: 'Waitlist'
 };
 
+// Decisions that email the person unless the editor says otherwise, on forms
+// that don't set decision_options.
+const EMAILED_BY_DEFAULT = ['REJECTED', 'WAITLIST'];
+
+function hasDecisionOptions(form) {
+  const options = form && form.settings && form.settings.decision_options;
+  return !!(options && options.length > 0);
+}
+
 // The form's decision_options setting when it has one, else the event type's.
 function decisionOptions(form, eventType) {
   const options = form && form.settings && form.settings.decision_options;
@@ -71,6 +80,9 @@ class ApplicationFormResponsePage extends Component {
       assigningReviewer: false,
       expandedReviewer: null,
       changingDecision: false,
+      pendingDecision: null,
+      notifyApplicant: false,
+      savingDecision: false,
     };
   }
 
@@ -139,13 +151,25 @@ class ApplicationFormResponsePage extends Component {
       });
   };
 
-  onAssignOutcome = (outcomeValue) => {
+  onChooseOutcome = (outcomeValue, form) => {
+    this.setState({
+      pendingDecision: outcomeValue,
+      notifyApplicant: hasDecisionOptions(form) || EMAILED_BY_DEFAULT.includes(outcomeValue)
+    });
+  };
+
+  onAssignOutcome = () => {
     const { event } = this.props;
+    const { pendingDecision, notifyApplicant } = this.state;
     const userId = this._currentResponse && this._currentResponse.user_id;
     const responseId = this._currentResponse && this._currentResponse.id;
-    outcomeService.assignOutcome(userId, event.id, outcomeValue, responseId)
+    this.setState({ savingDecision: true });
+    outcomeService.assignOutcome(userId, event.id, pendingDecision, responseId, notifyApplicant)
       .then(res => {
-        if (res.status === 201) this.setState({ outcome: res.outcome, changingDecision: false });
+        this.setState({ savingDecision: false });
+        if (res.status === 201) {
+          this.setState({ outcome: res.outcome, changingDecision: false, pendingDecision: null });
+        }
         else this.setState({ error: res.error });
       });
   };
@@ -285,7 +309,7 @@ class ApplicationFormResponsePage extends Component {
   renderOutcomePanel(response, form, t) {
     const eventType = this.props.event && this.props.event.event_type;
     const outcomeOptions = decisionOptions(form, eventType);
-    const { outcome, changingDecision } = this.state;
+    const { outcome, changingDecision, pendingDecision, notifyApplicant } = this.state;
     const decided = outcome && outcome.status && outcome.status !== 'REVIEW';
 
     if (!response.is_submitted || response.is_withdrawn) return null;
@@ -315,12 +339,45 @@ class ApplicationFormResponsePage extends Component {
             )}
           </div>
         )}
-        {decided && !changingDecision ? null : outcomeOptions.length > 0 ? (
+        {pendingDecision ? (
+          <div className="space-y-3 border border-border rounded-lg p-3">
+            <p className="text-sm text-foreground">
+              {t('Record this decision: {{decision}}', {
+                decision: t((outcomeOptions.find(o => o.value === pendingDecision) || {}).label || pendingDecision)
+              })}
+            </p>
+            <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifyApplicant}
+                onChange={(e) => this.setState({ notifyApplicant: e.target.checked })}
+              />
+              {t('Notify the applicant by email')}
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={this.onAssignOutcome}
+                disabled={this.state.savingDecision}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {t('Confirm')}
+              </button>
+              <button
+                type="button"
+                onClick={() => this.setState({ pendingDecision: null })}
+                className="px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:underline"
+              >
+                {t('Cancel')}
+              </button>
+            </div>
+          </div>
+        ) : decided && !changingDecision ? null : outcomeOptions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {outcomeOptions.filter(opt => !decided || opt.value !== outcome.status).map(opt => (
               <button
                 key={opt.value}
-                onClick={() => this.onAssignOutcome(opt.value)}
+                onClick={() => this.onChooseOutcome(opt.value, form)}
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border text-foreground hover:bg-surface-high transition-colors"
               >
                 {t(opt.label)}
@@ -459,7 +516,7 @@ class ApplicationFormResponsePage extends Component {
     this._reloadData = reloadData;
     const samePaper = this._currentResponse && this._currentResponse.id === response.id;
     this._currentResponse = response;
-    if (!samePaper) this.setState({ outcome: null, changingDecision: false });
+    if (!samePaper) this.setState({ outcome: null, changingDecision: false, pendingDecision: null });
     this.loadAdminData(response);
   };
 

@@ -32,10 +32,12 @@ function getOutcome(event_id, user_id, responseId){
       });
 }
 
-// With responseId, the decision is recorded on that paper.
-function assignOutcome(user_id, event_id, outcome, responseId){
+// With responseId, the decision is recorded on that paper. notify (true or
+// false) says whether to email the person; left out, the server decides.
+function assignOutcome(user_id, event_id, outcome, responseId, notify){
   const params = { outcome: outcome, event_id: event_id, user_id: user_id };
   if (responseId) params.response_id = responseId;
+  if (notify !== undefined) params.notify = notify;
   return axios
         .post(baseUrl + "/api/v1/outcome", event_id, { 
             "headers": authHeader(),
