@@ -15,6 +15,8 @@ export default function ResponseVersions({ formId, response, form, language = 'e
   const [versions, setVersions] = useState([]);
   const [selected, setSelected] = useState(CURRENT);
   const [error, setError] = useState(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(null);
 
   const responseId = response && response.id;
   const latestVersion = response ? response.version : 0;
@@ -39,10 +41,41 @@ export default function ResponseVersions({ formId, response, form, language = 'e
 
   if (!response) return null;
 
+  const fileQuestionIds = new Set(
+    ((form && form.sections) || []).flatMap(section => section.questions || [])
+      .filter(q => q.type === 'file' || q.type === 'multi-file')
+      .map(q => q.id)
+  );
+
   const shown = selected === CURRENT
     ? null
     : versions.find(v => String(v.version) === selected);
   const formatDate = (iso) => new Date(iso).toLocaleDateString(language);
+
+  // The files of the version shown; "Current answers" stands for the latest
+  // submitted version, since unsaved or unsubmitted edits have no stored copy.
+  const downloadVersion = shown ? shown.version : latestVersion;
+  const answersShown = shown ? shown.answers : response.answers || [];
+  const hasFiles = answersShown.some(a => fileQuestionIds.has(a.question_id) && a.value && a.value !== '[]');
+
+  const downloadFiles = async () => {
+    setDownloading(true);
+    setDownloadError(null);
+    const result = await formResponseService.downloadVersionFiles(formId, responseId, downloadVersion);
+    setDownloading(false);
+    if (result.error) {
+      setDownloadError(result.error);
+      return;
+    }
+    const url = window.URL.createObjectURL(result.blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = result.filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-4">
@@ -79,6 +112,17 @@ export default function ResponseVersions({ formId, response, form, language = 'e
           {t('You are viewing version {{number}} of {{total}}, submitted {{date}}. It is read-only.', {
             number: shown.version, total: versions.length, date: formatDate(shown.submitted_timestamp)
           })}
+        </div>
+      )}
+
+      {downloadVersion > 0 && hasFiles && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <button type="button" onClick={downloadFiles} disabled={downloading}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-white font-semibold text-foreground hover:bg-surface-low disabled:opacity-60">
+            <i className={downloading ? 'fas fa-spinner fa-spin' : 'fas fa-file-archive'} />
+            {t('Download all files (version {{number}})', { number: downloadVersion })}
+          </button>
+          {downloadError && <span className="text-error">{downloadError}</span>}
         </div>
       )}
 

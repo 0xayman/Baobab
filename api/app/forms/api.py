@@ -7,7 +7,7 @@ import random
 
 import flask_restful as restful
 from flask_restful import reqparse
-from flask import g, request, Response, stream_with_context
+from flask import g, request, Response, send_file, stream_with_context
 
 from app.forms.models import (
     Form, FormResponse, FormAnswer, FormSection, FormQuestion,
@@ -28,6 +28,7 @@ from app.forms import notifications as form_notifications
 from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
 from app.forms import after_first_submit
+from app.forms import version_files
 from app.forms import new_file_each_version
 from app.forms import after_decision
 from app.forms import revision_lock
@@ -1384,6 +1385,40 @@ class FormResponseVersionsAPI(restful.Resource):
             LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
+
+
+class FormResponseVersionFilesAPI(restful.Resource):
+    """GET: one zip of the files in a stored version of a response, for the
+    response's owner and anyone who may read the form's responses."""
+
+    @auth_required
+    def get(self, form_id, response_id, version):
+        try:
+            response = db.session.query(FormResponse).filter_by(
+                id=response_id, form_id=form_id
+            ).first()
+            if not response:
+                return _error('Response not found', 404)
+            if (response.user_id != g.current_user['id']
+                    and not can_view_form_responses(response.form)):
+                return errors.FORBIDDEN
+            language = request.args.get('language') or response.language or 'en'
+            entries = version_files.version_files(response, version, language)
+            if entries is None:
+                return _error('Version not found', 404)
+            if not entries:
+                return _error('This version has no files', 404)
+            try:
+                data = version_files.build_zip(entries)
+            except version_files.TooLarge:
+                return _error('These files are too large to download together. Download them one at a time.', 413)
+            return send_file(data, mimetype='application/zip', as_attachment=True,
+                             attachment_filename='response-{}-version-{}-files.zip'.format(response.id, version))
+
+        except Exception as e:
+            LOGGER.error(f"Error zipping files of response {response_id} version {version}: {str(e)}")
+            LOGGER.error(traceback.format_exc())
+            return _error('The files could not be prepared for download. Try again, or download them one at a time.', 500)
 
 
 class FormResponseReviewCommentsAPI(restful.Resource):

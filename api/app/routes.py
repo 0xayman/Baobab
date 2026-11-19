@@ -187,6 +187,7 @@ rest_api.add_resource(profiles_api.ProfileInterestsAPI, '/api/v1/profile/interes
 rest_api.add_resource(profiles_api.ConsentAPI, '/api/v1/consent')
 rest_api.add_resource(forms_api.FormResponseSubmitAPI, '/api/v1/forms/<int:form_id>/responses/<int:response_id>/submit')
 rest_api.add_resource(forms_api.FormResponseVersionsAPI, '/api/v1/forms/<int:form_id>/responses/<int:response_id>/versions')
+rest_api.add_resource(forms_api.FormResponseVersionFilesAPI, '/api/v1/forms/<int:form_id>/responses/<int:response_id>/versions/<int:version>/files')
 rest_api.add_resource(forms_api.FormResponseReviewCommentsAPI, '/api/v1/forms/<int:form_id>/responses/<int:response_id>/review-comments')
 rest_api.add_resource(forms_api.FormResponseWithdrawAPI, '/api/v1/forms/<int:form_id>/responses/<int:response_id>/withdraw')
 rest_api.add_resource(forms_api.FormResponseListAdminAPI, '/api/v1/forms/<int:form_id>/responses/admin')
