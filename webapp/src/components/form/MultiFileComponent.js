@@ -90,7 +90,7 @@ import { getDownloadURL } from '../../utils/files';
     handleInput() {
         if (!this.props.value.file) {
             return (<input className={this.props.addError && !this.props.value.file ? "file-input error" : "file-input"}
-                onChange={this.handleUpload} type="file">
+                onChange={this.handleUpload} type="file" accept={this.props.accept}>
             </input>)
         }
         else {

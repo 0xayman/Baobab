@@ -62,6 +62,13 @@ const QuestionRenderer = ({
   };
 
   const handleUploadFile = useCallback((file) => {
+    // The picker's accept list is only a filter the user can switch off, so
+    // check the type here too; the server checks it again on submit.
+    const accepted = ((question.settings || {}).accepted_extensions || []).filter(Boolean);
+    if (file && accepted.length && !accepted.some(ext => file.name.toLowerCase().endsWith(ext.toLowerCase()))) {
+      setUploadError(t('This type of file is not accepted. Use one of: {{types}}', { types: accepted.join(', ') }));
+      return Promise.resolve(null);
+    }
     // Enforce the configured size limit before spending an upload on it.
     const maxMb = (question.settings || {}).max_file_size_mb;
     if (maxMb && file && file.size > Number(maxMb) * 1024 * 1024) {
@@ -186,7 +193,11 @@ const QuestionRenderer = ({
         return (
           <FormMultiFile id={id} name={id} value={value} onChange={handleChange}
             uploadFile={handleUploadFile} errorText={validationError || uploadError}
-            placeholder={placeholder} options={settings} disabled={disabled} />
+            placeholder={placeholder} disabled={disabled}
+            // The editor saves max_files; the shared component (also used by the
+            // legacy forms) reads num_uploads.
+            options={{ ...settings, num_uploads: settings.max_files || settings.num_uploads,
+              accept: (settings.accepted_extensions || []).join(',') || undefined }} />
         );
       case 'country':
         return (

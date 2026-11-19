@@ -20,6 +20,8 @@ const SERVER_ERROR_MESSAGES = {
   above_max_value: 'The value is above the allowed maximum',
   not_a_number: 'Enter a number',
   too_many_decimal_places: 'Too many decimal places',
+  file_type_not_allowed: 'This type of file is not accepted',
+  too_many_files: 'Too many files',
   too_few_words: 'The answer is too short',
   too_many_words: 'The answer is too long'
 };

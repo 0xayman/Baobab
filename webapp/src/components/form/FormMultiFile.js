@@ -137,6 +137,7 @@ export class FormMultiFile extends Component {
                     {this.state.fileList.map(val => {
                         return <MultiFileComponent className="multi-file-component"
                             handleUpload={this.handleUpload}
+                            accept={this.props.options && this.props.options.accept}
                             errorText={this.props.errorText}
                             addError={this.state.addError}
                             del={this.del}
