@@ -56,9 +56,16 @@ def _settings_error(settings):
             or validate_decision_options(settings))
 
 
-def _question_settings_error(settings):
-    """An error message if question `settings` are malformed, else None."""
-    return shared_reviews.validate_question_settings(settings)
+def _question_settings_error(sections_data):
+    """An error message if any question's settings in a structure update are
+    malformed, else None."""
+    for section_data in sections_data or []:
+        for question_data in section_data.get('questions', []):
+            error = shared_reviews.validate_question_settings(
+                question_data.get('type'), question_data.get('settings'))
+            if error:
+                return error
+    return None
 
 
 def serialize_form(form, language='en', include_inactive=False):
@@ -605,7 +612,7 @@ class FormStructureAPI(restful.Resource):
                 args['linked_form_id'], form.event_id
             ):
                 return _error('Linked form must belong to the same event', 400)
-            settings_error = _settings_error(args.get('settings'))
+            settings_error = _settings_error(args.get('settings')) or _question_settings_error(args.get('sections'))
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -661,9 +668,6 @@ class FormStructureAPI(restful.Resource):
                 for question_data in section_data.get('questions', []):
                     if 'id' in question_data:
                         incoming_question_ids.append(question_data['id'])
-                    question_error = _question_settings_error(question_data.get('settings'))
-                    if question_error:
-                        return _error(question_error, 400)
             
             # Soft delete sections that are no longer in the structure
             for section in form.sections:

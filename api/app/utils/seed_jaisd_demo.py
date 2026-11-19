@@ -231,9 +231,8 @@ def _decision_options(paper_form):
 
 
 def _share_review_comments(review_form):
-    """A review form seeded before review answers could be shared gets the
-    Comments for the author question, which is shared once a paper has a
-    decision."""
+    """Add the shared Comments for the author question to the review form if
+    it is missing."""
     if any(q.key == AUTHOR_COMMENTS_KEY for q in review_form.questions):
         return
     section = review_form.sections[0]

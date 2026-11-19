@@ -3,6 +3,15 @@ import { useTranslation } from "react-i18next";
 import { formResponseService } from "../../services/formResponse";
 import { getDownloadURL } from "../../utils/files";
 
+function multiFiles(value) {
+  try {
+    const files = JSON.parse(value);
+    return Array.isArray(files) ? files : [];
+  } catch (e) {
+    return [];
+  }
+}
+
 /** The review answers a journal shares with a paper's author, by version. */
 export default function ReviewComments({ formId, responseId }) {
   const { t } = useTranslation();
@@ -41,9 +50,21 @@ export default function ReviewComments({ formId, responseId }) {
                 <div key={answer.question_id}>
                   <p className="text-xs font-semibold text-muted-foreground">{answer.headline}</p>
                   {answer.type === 'file' ? (
-                    <a href={getDownloadURL(answer.value)} className="text-sm text-primary hover:underline">
+                    <a href={getDownloadURL(answer.value)} target="_blank" rel="noopener noreferrer"
+                       className="text-sm text-primary hover:underline">
                       {answer.display_value}
                     </a>
+                  ) : answer.type === 'multi-file' ? (
+                    <ul className="text-sm space-y-1">
+                      {multiFiles(answer.value).map((file, i) => (
+                        <li key={i}>
+                          <a href={getDownloadURL(JSON.stringify(file))} target="_blank" rel="noopener noreferrer"
+                             className="text-primary hover:underline">
+                            {file.name}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
                   ) : (
                     <p className="text-sm text-foreground whitespace-pre-wrap">{answer.display_value}</p>
                   )}

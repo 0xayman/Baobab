@@ -83,6 +83,37 @@ class SharedReviewsTest(PaperDecisionTestCase):
             self.assertEqual(status, 404)
 
     def test_validation(self):
-        self.assertIsNone(validate_question_settings({}))
-        self.assertIsNone(validate_question_settings({'visible_to_applicant': True}))
-        self.assertIsNotNone(validate_question_settings({'visible_to_applicant': 'yes'}))
+        self.assertIsNone(validate_question_settings('long-text', None))
+        self.assertIsNone(validate_question_settings('long-text', {'visible_to_applicant': True}))
+        self.assertIsNotNone(validate_question_settings('long-text', {'visible_to_applicant': 'yes'}))
+        self.assertIsNotNone(validate_question_settings('long-text', ['visible_to_applicant']))
+        for score_type in ('numeric', 'radio'):
+            self.assertIsNotNone(validate_question_settings(score_type, {'visible_to_applicant': True}))
+        self.assertIsNotNone(validate_question_settings('short-text', {'weight': 2, 'visible_to_applicant': True}))
+
+    def test_a_shared_score_question_is_never_returned(self):
+        self.seed_static_data()
+        question = db.session.query(FormQuestion).get(self.comments_id)
+        question.type = 'numeric'
+        question.settings = {'visible_to_applicant': True}
+        db.session.commit()
+        self._review('reviewer1@example.com', self.reviewer1_headers, '4')
+        self._decide('ACCEPTED', self.paper_id)
+        self.assertEqual(self._comments(), (200, []))
+
+    def test_a_decision_set_back_to_review_hides_the_reviews(self):
+        self.seed_static_data()
+        self._share_comments()
+        self._review('reviewer1@example.com', self.reviewer1_headers, 'Clear and useful.')
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self._decide('REVIEW', self.paper_id)
+        self.assertEqual(self._comments(), (200, []))
+
+    def test_reviewer_numbers_count_every_submitted_review(self):
+        self.seed_static_data()
+        self._share_comments()
+        self._review('reviewer1@example.com', self.reviewer1_headers, '')
+        self._review('reviewer2@example.com', self.reviewer2_headers, 'Second reviewer.')
+        self._decide('REJECTED', self.paper_id)
+        reviews = self._comments()[1][0]['reviews']
+        self.assertEqual([r['reviewer'] for r in reviews], [2])
