@@ -21,7 +21,8 @@ const REQUIRED_DATE_FIELDS_BY_EVENT = {
       "PROGRAMME": ALL_DATE_FIELDS,
       "AWARD": [APPLICATION_DATES, REVIEW_DATES, SELECTION_DATES, OFFER_DATES],
       "CALL": [APPLICATION_DATES, REVIEW_DATES, SELECTION_DATES],
-      "JOURNAL": []
+      // A journal has only a start date; its other dates stay far in the future.
+      "JOURNAL": [["start_date"]]
     }
 const DATE_NAMES = {
       "application_open": "Application Open",
@@ -36,6 +37,10 @@ const DATE_NAMES = {
       "registration_close": "Registration Close",
       "start_date": "Event Start Date",
       "end_date": "Event End Date"
+  }
+// Names that differ for a journal.
+const JOURNAL_DATE_NAMES = {
+      "start_date": "Journal Start Date"
   }
 
 class EventConfigComponent extends Component {
@@ -353,6 +358,10 @@ class EventConfigComponent extends Component {
       errors.push(this.props.t("Event website is required")); //TODO: check if valid URL?
     }
     
+    if (this.state.updatedEvent.event_type === "JOURNAL" && !this.state.updatedEvent.start_date) {
+      errors.push(this.props.t("Journal start date is required"));
+    }
+
     if (this.state.updatedEvent.event_type !== "JOURNAL") {
       
       if (this.state.isNewEvent && this.state.updatedEvent.application_open < new Date().toISOString().slice(0,10) ) {
@@ -468,10 +477,44 @@ class EventConfigComponent extends Component {
   );
 }
 
+  dateName = (field) => {
+    const names = this.state.updatedEvent.event_type === "JOURNAL" ? { ...DATE_NAMES, ...JOURNAL_DATE_NAMES } : DATE_NAMES;
+    return names[field];
+  }
+
+  renderDatePicker = (field) => (
+    <div className="space-y-1">
+      <label
+        id={field + "_label"}
+        className="block text-sm font-medium text-foreground/80"
+        htmlFor={field}>
+        <span className="text-error font-bold mr-1">*</span>
+        {this.props.t(this.dateName(field))}
+      </label>
+      <FormDate
+        id={field}
+        name={field}
+        value={this.state.updatedEvent[field].slice(0,10)}
+        required={true}
+        onChange={e => this.updateEventDateTimePicker(field, e)}
+      />
+    </div>
+  );
+
   renderDatePickerTable = () => {
     const datePickers = [];
 
-    for (const [i, [open_date_field, close_date_field]] of this.state.requiredDateFields.entries()) {
+    for (const [i, dateFields] of this.state.requiredDateFields.entries()) {
+      // A group is an open and close pair, or a single date.
+      if (dateFields.length === 1) {
+        datePickers.push(
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4" key={i}>
+            {this.renderDatePicker(dateFields[0])}
+          </div>
+        );
+        continue;
+      }
+      const [open_date_field, close_date_field] = dateFields;
       const open_date_name = DATE_NAMES[open_date_field];
       const close_date_name = DATE_NAMES[close_date_field];
       datePickers.push(
