@@ -29,6 +29,7 @@ from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
 from app.forms import after_first_submit
 from app.forms import version_files
+from app.forms import new_file_each_version
 from app.forms import after_decision
 from app.forms import revision_lock
 from app.forms import review_rounds
@@ -69,6 +70,7 @@ def _question_settings_error(sections_data):
             error = (shared_reviews.validate_question_settings(
                          question_data.get('type'), question_data.get('settings'))
                      or after_first_submit.validate_question_settings(question_data.get('settings'))
+                     or new_file_each_version.validate_question_settings(question_data.get('settings'))
                      or after_decision.validate_question_settings(question_data.get('settings')))
             if error:
                 return error
@@ -1188,6 +1190,10 @@ class FormResponseSubmitAPI(restful.Resource):
                 return access_error
 
             # Server-side validation (backup to client validation)
+            # Worked out before validation: a repeat of an unchanged submit
+            # isn't asked for a new file, it just changes nothing.
+            repeat = form_versions.is_repeat_submission(response)
+
             # Build answers dictionary for dependency evaluation
             answers_dict = {}
             for answer in response.answers:
@@ -1319,6 +1325,8 @@ class FormResponseSubmitAPI(restful.Resource):
                 
                 # Validate the answer
                 is_valid, error = answer.validate(response.language)
+                if is_valid and not repeat and new_file_each_version.needs_new_file(answer, response):
+                    is_valid, error = False, ValidationError.NEW_FILE_REQUIRED
                 if not is_valid:
                     validation_errors.append({
                         'question_id': answer.question_id,
@@ -1331,7 +1339,7 @@ class FormResponseSubmitAPI(restful.Resource):
                     'details': validation_errors
                 }, 400
             
-            if form_versions.is_repeat_submission(response):
+            if repeat:
                 # A double click or a retry: there is nothing new to store, so
                 # nobody is emailed again and the lock and timestamp stay put.
                 return dict(_with_lock(response), unchanged=True), 200

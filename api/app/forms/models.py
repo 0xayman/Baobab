@@ -270,6 +270,7 @@ class ValidationError(str, enum.Enum):
     TOO_MANY_DECIMAL_PLACES = 'too_many_decimal_places'
     FILE_TYPE_NOT_ALLOWED = 'file_type_not_allowed'
     TOO_MANY_FILES = 'too_many_files'
+    NEW_FILE_REQUIRED = 'new_file_required'
     TOO_FEW_WORDS = 'too_few_words'
     TOO_MANY_WORDS = 'too_many_words'
 

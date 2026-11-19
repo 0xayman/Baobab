@@ -1,5 +1,7 @@
 {
     "Download all files (version {{number}})": "Download all files (version {{number}})",
+    "Ask for a new file each time the response is resubmitted": "Ask for a new file each time the response is resubmitted",
+    "Upload a new file for this version": "Upload a new file for this version",
     "Only show this question once the decision is one of these": "Only show this question once the decision is one of these",
     "This type of file is not accepted. Use one of: {{types}}": "This type of file is not accepted. Use one of: {{types}}",
     "This type of file is not accepted": "This type of file is not accepted",
