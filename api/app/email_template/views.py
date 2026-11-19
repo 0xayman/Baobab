@@ -437,17 +437,32 @@ class SectionView(View):
 
 class ResponseView(View):
     """Built from {'applicant': AppUser, 'sections': [...]} - see
-    app.utils.strings.response_answer_sections."""
+    app.utils.strings.response_answer_sections - plus, from the new form
+    system, optional 'title', 'version' and 'is_resubmission'."""
     label = _text('Application', 'Candidature')
     fields = {
         'applicant': Field(PersonView, _text('The person who applied', 'La personne qui a postulé')),
         'sections': Field(ListOf(SectionView), _text('Answers, grouped by form section',
                                                      'Réponses, regroupées par section'), 2),
+        'title': Field(STRING, _text('Title of the submission, if the form has one',
+                                     'Titre de la soumission, si le formulaire en a un'),
+                       'Mapping flood risk from radar images'),
+        'version': Field(NUMBER, _text('Version number of this submission', 'Numéro de version de cette soumission'),
+                         2),
+        'is_resubmission': Field(BOOLEAN, _text('Whether an earlier version was submitted before',
+                                                'Si une version antérieure a déjà été soumise'), True),
     }
 
     @classmethod
     def values(cls, response, ctx):
-        return {'applicant': response['applicant'], 'sections': response['sections']}
+        version = response.get('version') or 1
+        return {
+            'applicant': response['applicant'],
+            'sections': response['sections'],
+            'title': response.get('title') or '',
+            'version': version,
+            'is_resubmission': version > 1,
+        }
 
 
 class RegistrationView(View):
