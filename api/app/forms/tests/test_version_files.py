@@ -20,9 +20,17 @@ class _Blob:
         return CONTENT[self.name]
 
 
+class _Meta:
+    def __init__(self, name):
+        self.size = len(CONTENT[name])
+
+
 class _Bucket:
     def blob(self, name):
         return _Blob(name)
+
+    def get_blob(self, name):
+        return _Meta(name)
 
 
 class VersionFilesTest(ReviewRoundsTestCase):

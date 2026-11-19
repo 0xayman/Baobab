@@ -1412,13 +1412,13 @@ class FormResponseVersionFilesAPI(restful.Resource):
                 data = version_files.build_zip(entries)
             except version_files.TooLarge:
                 return _error('These files are too large to download together. Download them one at a time.', 413)
-            return send_file(io.BytesIO(data), mimetype='application/zip', as_attachment=True,
+            return send_file(data, mimetype='application/zip', as_attachment=True,
                              attachment_filename='response-{}-version-{}-files.zip'.format(response.id, version))
 
         except Exception as e:
             LOGGER.error(f"Error zipping files of response {response_id} version {version}: {str(e)}")
             LOGGER.error(traceback.format_exc())
-            return errors.DB_NOT_AVAILABLE
+            return _error('The files could not be prepared for download. Try again, or download them one at a time.', 500)
 
 
 class FormResponseReviewCommentsAPI(restful.Resource):

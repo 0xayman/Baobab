@@ -56,7 +56,7 @@ export default function ResponseVersions({ formId, response, form, language = 'e
   // submitted version, since unsaved or unsubmitted edits have no stored copy.
   const downloadVersion = shown ? shown.version : latestVersion;
   const answersShown = shown ? shown.answers : response.answers || [];
-  const hasFiles = answersShown.some(a => fileQuestionIds.has(a.question_id) && a.value);
+  const hasFiles = answersShown.some(a => fileQuestionIds.has(a.question_id) && a.value && a.value !== '[]');
 
   const downloadFiles = async () => {
     setDownloading(true);

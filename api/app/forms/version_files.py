@@ -68,15 +68,28 @@ def version_files(response, version_number, language):
     return entries
 
 
+# Already compressed, so deflating them again only costs time.
+STORED_EXTENSIONS = ('.pdf', '.zip', '.docx', '.png', '.jpg', '.jpeg')
+
+
 def build_zip(entries, max_bytes=MAX_ZIP_BYTES):
-    """The zip as bytes. Raises TooLarge once the files pass max_bytes."""
+    """The zip, as a file object at its start. Raises TooLarge, before
+    downloading anything, when the files add up to more than max_bytes."""
     bucket = storage.get_storage_bucket()
-    buffer, total = io.BytesIO(), 0
+    # Sizes come from the files' metadata. The metadata blob is thrown away:
+    # downloading through a reloaded blob breaks against the local storage
+    # emulator (see app/files/api.py).
+    total = 0
+    for _, file_id in entries:
+        meta = bucket.get_blob(file_id)
+        total += (meta.size or 0) if meta is not None else 0
+        if total > max_bytes:
+            raise TooLarge()
+    buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
         for name, file_id in entries:
             data = bucket.blob(file_id).download_as_bytes()
-            total += len(data)
-            if total > max_bytes:
-                raise TooLarge()
-            archive.writestr(name, data)
-    return buffer.getvalue()
+            compression = zipfile.ZIP_STORED if name.lower().endswith(STORED_EXTENSIONS) else zipfile.ZIP_DEFLATED
+            archive.writestr(name, data, compress_type=compression)
+    buffer.seek(0)
+    return buffer
