@@ -22,6 +22,7 @@ const SERVER_ERROR_MESSAGES = {
   too_many_decimal_places: 'Too many decimal places',
   file_type_not_allowed: 'This type of file is not accepted',
   too_many_files: 'Too many files',
+  new_file_required: 'Upload a new file for this version',
   too_few_words: 'The answer is too short',
   too_many_words: 'The answer is too long'
 };

@@ -1,4 +1,6 @@
 {
+    "Ask for a new file each time the response is resubmitted": "Ask for a new file each time the response is resubmitted",
+    "Upload a new file for this version": "Upload a new file for this version",
     "This type of file is not accepted. Use one of: {{types}}": "This type of file is not accepted. Use one of: {{types}}",
     "This type of file is not accepted": "This type of file is not accepted",
     "Too many files": "Too many files",

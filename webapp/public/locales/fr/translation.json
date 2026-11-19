@@ -1,4 +1,6 @@
 {
+    "Ask for a new file each time the response is resubmitted": "Demander un nouveau fichier à chaque nouvelle soumission",
+    "Upload a new file for this version": "Téléversez un nouveau fichier pour cette version",
     "This type of file is not accepted. Use one of: {{types}}": "Ce type de fichier n’est pas accepté. Utilisez : {{types}}",
     "This type of file is not accepted": "Ce type de fichier n’est pas accepté",
     "Too many files": "Trop de fichiers",
