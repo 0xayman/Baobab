@@ -1,7 +1,9 @@
 """lock_until_revision: a submitted paper is locked until a listed decision
 is made on its current version."""
+from datetime import timedelta
+
 from app import db
-from app.forms.models import Form
+from app.forms.models import Form, FormResponse
 from app.forms.revision_lock import validate_lock_until_revision
 from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 
@@ -12,6 +14,15 @@ class RevisionLockTest(PaperDecisionTestCase):
         form = db.session.query(Form).get(self.paper_form_id)
         form.settings = dict(form.settings or {}, lock_until_revision=list(decisions))
         db.session.commit()
+
+    def _decide_later(self, status):
+        """Record a decision some time after the paper's latest submission, as
+        happens in practice; a decision within the same millisecond would
+        depend on the clock never stepping back."""
+        paper = db.session.query(FormResponse).get(self.paper_id)
+        paper.submitted_timestamp -= timedelta(minutes=1)
+        db.session.commit()
+        self._decide(status, self.paper_id)
 
     def _edit(self, title):
         status, _ = self._json(
@@ -36,7 +47,7 @@ class RevisionLockTest(PaperDecisionTestCase):
         self.assertEqual(self._edit('Changed'), 403)
         self.assertEqual(self._resubmit(), 403)
 
-        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self._decide_later('ACCEPT_W_REVISION')
         self.assertEqual(self._edit('Revised'), 200)
         self.assertEqual(self._resubmit(), 200)
         # The new version locks again until its own decision.
@@ -87,14 +98,14 @@ class RevisionLockTest(PaperDecisionTestCase):
     def test_an_unchanged_resubmission_locks_again(self):
         self.seed_static_data()
         self._lock()
-        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self._decide_later('ACCEPT_W_REVISION')
         self.assertEqual(self._resubmit(), 200)
         self.assertEqual(self._edit('Changed'), 403)
 
     def test_the_submit_reply_says_the_paper_is_locked(self):
         self.seed_static_data()
         self._lock()
-        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self._decide_later('ACCEPT_W_REVISION')
         self._edit('Revised')
         status, data = self._json(
             'post', '/api/v1/forms/{}/responses/{}/submit'.format(self.paper_form_id, self.paper_id),
