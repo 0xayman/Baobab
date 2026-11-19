@@ -164,6 +164,58 @@ class AnswerValidationTest(ApiTestCase):
         response_id = json.loads(created.data)['id']
         self.assertEqual(self._submit(form_id, response_id).status_code, 200)
 
+    def test_decimal_places_enforced(self):
+        self.seed_static_data()
+        form_id, [question_id] = self._build_form([
+            {'type': 'numeric', 'settings': {'min_value': 1, 'max_value': 5, 'decimal_places': 0}}
+        ])
+        created = self._create_response(form_id, [{'question_id': question_id, 'value': '2.5'}])
+        response_id = json.loads(created.data)['id']
+        submitted = self._submit(form_id, response_id)
+        self.assertEqual(submitted.status_code, 400)
+        self.assertEqual(
+            self._errors(submitted)[question_id], ValidationError.TOO_MANY_DECIMAL_PLACES.value
+        )
+
+    def test_trailing_zeros_do_not_count_as_decimal_places(self):
+        self.seed_static_data()
+        form_id, [question_id] = self._build_form([
+            {'type': 'numeric', 'settings': {'decimal_places': 0}}
+        ])
+        created = self._create_response(form_id, [{'question_id': question_id, 'value': '3.0'}])
+        response_id = json.loads(created.data)['id']
+        self.assertEqual(self._submit(form_id, response_id).status_code, 200)
+
+    def test_decimal_places_allow_up_to_the_setting(self):
+        self.seed_static_data()
+        form_id, [question_id] = self._build_form([
+            {'type': 'numeric', 'settings': {'decimal_places': 2}}
+        ])
+        created = self._create_response(form_id, [{'question_id': question_id, 'value': '4.25'}])
+        response_id = json.loads(created.data)['id']
+        self.assertEqual(self._submit(form_id, response_id).status_code, 200)
+
+    def test_nan_and_infinity_are_not_numbers(self):
+        self.seed_static_data()
+        for value in ('nan', 'inf'):
+            form_id, [question_id] = self._build_form([
+                {'type': 'numeric', 'settings': {'min_value': 1, 'max_value': 5}}
+            ])
+            created = self._create_response(form_id, [{'question_id': question_id, 'value': value}])
+            response_id = json.loads(created.data)['id']
+            submitted = self._submit(form_id, response_id)
+            self.assertEqual(submitted.status_code, 400, value)
+            self.assertEqual(self._errors(submitted)[question_id], ValidationError.NOT_A_NUMBER.value)
+
+    def test_decimal_places_helper(self):
+        from app.forms.models import has_at_most_decimal_places
+        self.assertTrue(has_at_most_decimal_places('3', 0))
+        self.assertTrue(has_at_most_decimal_places(' 3.00 ', 0))
+        self.assertFalse(has_at_most_decimal_places('3.5', 0))
+        self.assertTrue(has_at_most_decimal_places('3.5', 1))
+        self.assertFalse(has_at_most_decimal_places('3.55', 1))
+        self.assertFalse(has_at_most_decimal_places('abc', 2))
+
     # ------------------------------------------------------------------
     # Word limits (replacing the old generated word-limit regex)
     # ------------------------------------------------------------------

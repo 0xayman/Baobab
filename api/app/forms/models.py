@@ -3,6 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import column_property
 import re
 import enum
+import math
+from decimal import Decimal, InvalidOperation
 from typing import Tuple, Optional
 
 from app import db, LOGGER
@@ -201,6 +203,16 @@ class DependencyEvaluator:
         return False
 
 
+def has_at_most_decimal_places(value, places):
+    """Whether the number written in `value` needs no more than `places`
+    decimal places. Trailing zeros don't count, so '3.0' has 0."""
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        return False
+    return number == number.quantize(Decimal(1).scaleb(-places))
+
+
 class ValidationError(str, enum.Enum):
     REQUIRED = 'required'
     INVALID_OPTION = 'invalid_option'
@@ -208,6 +220,7 @@ class ValidationError(str, enum.Enum):
     BELOW_MIN_VALUE = 'below_min_value'
     ABOVE_MAX_VALUE = 'above_max_value'
     NOT_A_NUMBER = 'not_a_number'
+    TOO_MANY_DECIMAL_PLACES = 'too_many_decimal_places'
     TOO_FEW_WORDS = 'too_few_words'
     TOO_MANY_WORDS = 'too_many_words'
 
@@ -748,6 +761,12 @@ class FormAnswer(db.Model):
                 numeric_value = float(self.value)
             except (TypeError, ValueError):
                 return False, ValidationError.NOT_A_NUMBER
+            # float() also reads 'nan' and 'inf', which pass every bound check.
+            if not math.isfinite(numeric_value):
+                return False, ValidationError.NOT_A_NUMBER
+            decimal_places = settings.get('decimal_places')
+            if decimal_places is not None and not has_at_most_decimal_places(self.value, int(decimal_places)):
+                return False, ValidationError.TOO_MANY_DECIMAL_PLACES
             min_value = settings.get('min_value')
             max_value = settings.get('max_value')
             if min_value is not None and numeric_value < float(min_value):

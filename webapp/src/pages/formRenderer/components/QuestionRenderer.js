@@ -135,7 +135,8 @@ const QuestionRenderer = ({
           <FormTextBox id={id} name={id} type="number" placeholder={placeholder} onChange={handleChange}
             value={value || ''} showError={!!validationError} errorText={validationError}
             min={settings.min_value} max={settings.max_value}
-            step={settings.decimal_places ? Math.pow(10, -settings.decimal_places) : undefined}
+            step={settings.decimal_places !== undefined && settings.decimal_places !== null
+              ? Math.pow(10, -settings.decimal_places) : undefined}
             isDisabled={disabled} />
         );
       case 'combobox':
