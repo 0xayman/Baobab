@@ -56,7 +56,8 @@ PAPER_QUESTIONS = [
 AUTHOR_COMMENTS_KEY = 'author_comments'
 
 REVIEW_QUESTIONS = [
-    ('score', 'numeric', 'Overall score (1-5)', 'Note globale (1-5)', None, {'weight': 1}),
+    ('score', 'numeric', 'Overall score (1-5)', 'Note globale (1-5)', None,
+     {'weight': 1, 'min_value': 1, 'max_value': 5, 'decimal_places': 0}),
     ('comments', 'long-text', 'Comments for the editor', "Commentaires pour l'éditeur", None, None),
     (AUTHOR_COMMENTS_KEY, 'long-text', 'Comments for the author', "Commentaires pour l'auteur", None,
      {'visible_to_applicant': True}),
@@ -252,6 +253,15 @@ def _add_question(form, spec):
     db.session.expire(form, ['questions'])
 
 
+def _limit_score(review_form):
+    """The score is a whole number from 1 to 5, also on a journal seeded
+    before the limits were added."""
+    score_settings = REVIEW_QUESTIONS[0][5]
+    for question in review_form.questions:
+        if question.key == 'score':
+            question.settings = dict(question.settings or {}, **score_settings)
+
+
 def _share_review_comments(review_form):
     """Add the shared Comments for the author question to the review form if
     it is missing."""
@@ -383,6 +393,7 @@ def seed_jaisd_demo(org_domain, reset):
     _notify_editors(paper_form, review_form)
     _decision_options(paper_form)
     _share_review_comments(review_form)
+    _limit_score(review_form)
     # Shown to authors from their second submission on, and optional so a
     # small fix can be resubmitted without one.
     _add_question(paper_form, PAPER_QUESTIONS[-1])

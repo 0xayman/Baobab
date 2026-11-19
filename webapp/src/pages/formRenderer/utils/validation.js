@@ -6,6 +6,17 @@
 // with the backend (see MULTI_VALUE_SEPARATOR in app/forms/models.py).
 export const MULTI_VALUE_SEPARATOR = ' ; ';
 
+// Whether the number written in `value` needs no more than `places` decimal
+// places. Trailing zeros don't count, so "3.0" has 0. Matches the server's
+// has_at_most_decimal_places in app/forms/models.py.
+export const hasAtMostDecimalPlaces = (value, places) => {
+  const match = String(value).trim().match(/^[-+]?\d*(?:\.(\d*))?(?:e[-+]?\d+)?$/i);
+  if (!match) return false;
+  const fraction = (match[1] || '').replace(/0+$/, '');
+  const exponent = Number((String(value).trim().match(/e([-+]?\d+)$/i) || [])[1] || 0);
+  return Math.max(fraction.length - exponent, 0) <= places;
+};
+
 // Types that render no input, so they can never hold an answer and must never
 // be treated as required.
 const DISPLAY_ONLY_TYPES = ['information', 'sub-heading'];
@@ -65,9 +76,17 @@ export function validateAnswer(question, value, language, t) {
   // Numeric bounds are configurable per question, so they need enforcing here
   // as well as on the server.
   if (question.type === 'numeric' || question.type === 'numeric-text') {
-    const numeric = parseFloat(value);
-    if (Number.isNaN(numeric)) {
+    // Number() refuses '2,5' and '12abc', as the server does; parseFloat
+    // would read them as 2 and 12.
+    const numeric = Number(String(value).trim());
+    if (!Number.isFinite(numeric)) {
       return t('Enter a number');
+    }
+    const places = parseInt(settings.decimal_places, 10);
+    if (Number.isInteger(places) && places >= 0 && !hasAtMostDecimalPlaces(value, places)) {
+      return places === 0
+        ? t('Enter a whole number')
+        : t('Use at most {{places}} decimal places', { places: settings.decimal_places });
     }
     if (settings.min_value !== undefined && settings.min_value !== null && numeric < Number(settings.min_value)) {
       return t('Enter a number of at least {{min}}', { min: settings.min_value });
