@@ -19,6 +19,7 @@ const SERVER_ERROR_MESSAGES = {
   below_min_value: 'The value is below the allowed minimum',
   above_max_value: 'The value is above the allowed maximum',
   not_a_number: 'Enter a number',
+  too_many_decimal_places: 'Too many decimal places',
   too_few_words: 'The answer is too short',
   too_many_words: 'The answer is too long'
 };
