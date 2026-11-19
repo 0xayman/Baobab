@@ -41,9 +41,15 @@ const FormRenderer = ({
   autoSaveInterval = 0,
   userTags = [],
   isPreview = false,
-  onAnswersChange = null
+  onAnswersChange = null,
+  // Once submitted, only offer Submit again after something has changed, so
+  // a second click can't send the same answers twice.
+  resubmitNeedsChanges = false
 }) => {
   const { t } = useTranslation();
+  // State updates land on the next render, so two clicks in quick succession
+  // can both see isSubmitting as false; a ref is set at once.
+  const submittingRef = useRef(false);
   const rootRef = useRef(null);
 
   const [answers, setAnswers] = useState([]);
@@ -264,6 +270,8 @@ const FormRenderer = ({
       return;
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     try {
@@ -286,6 +294,7 @@ const FormRenderer = ({
     } catch (error) {
       setSubmitError(error.message || t('Failed to submit'));
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [answers, answersDict, language, onSubmit, pagePerSection, scrollToFirstError, t, visibilityFor, visibleSections]);
@@ -474,12 +483,14 @@ const FormRenderer = ({
                 {t('Next')}<i className="fas fa-arrow-right"></i>
               </button>
             ) : (
-              <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly}>
+              <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly || (resubmitNeedsChanges && !isDirty)}
+                title={resubmitNeedsChanges && !isDirty ? t('Already submitted. Change an answer to submit again.') : undefined}>
                 {isSubmitting ? <><Spinner />{t('Submitting...')}</> : <><i className="fas fa-check"></i>{t('Submit')}</>}
               </button>
             )
           ) : (
-            <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly}>
+            <button type="submit" className={btnPrimary} onClick={handleSubmit} disabled={isSubmitting || isReadOnly || (resubmitNeedsChanges && !isDirty)}
+                title={resubmitNeedsChanges && !isDirty ? t('Already submitted. Change an answer to submit again.') : undefined}>
               {isSubmitting ? <><Spinner />{t('Submitting...')}</> : <><i className="fas fa-check"></i>{t('Submit')}</>}
             </button>
           )}

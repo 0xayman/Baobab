@@ -2,6 +2,7 @@
 changed them."""
 from app import db
 from app.forms.models import FormResponseVersion
+from app.outcome.repository import OutcomeRepository
 
 
 def snapshot_answers(response):
@@ -47,3 +48,25 @@ def record_version(response, submitted_timestamp):
     db.session.add(version)
     response.version = number
     return version
+
+
+def is_repeat_submission(response):
+    """Whether submitting `response` again would change nothing: it is already
+    submitted (not withdrawn or un-submitted), its answers match its latest
+    version, and no decision has been made on it since that submission.
+
+    That is a double click or a retried request, so the submit endpoint stores
+    nothing and emails nobody. An unchanged resubmit after a decision (say, a
+    revision requested and the author sends the paper back as it is) is not a
+    repeat: the editor needs to hear about it.
+    """
+    if not response.is_submitted or response.is_withdrawn:
+        return False
+    latest = latest_version(response.id)
+    if latest is None or latest.answers != snapshot_answers(response):
+        return False
+    decision = OutcomeRepository.get_latest_for_response(response.id)
+    if (decision is not None and response.submitted_timestamp is not None
+            and decision.timestamp >= response.submitted_timestamp):
+        return False
+    return True

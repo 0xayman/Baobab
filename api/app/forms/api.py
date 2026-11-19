@@ -1320,6 +1320,11 @@ class FormResponseSubmitAPI(restful.Resource):
                     'details': validation_errors
                 }, 400
             
+            if form_versions.is_repeat_submission(response):
+                # A double click or a retry: there is nothing new to store, so
+                # nobody is emailed again and the lock and timestamp stay put.
+                return _with_lock(response), 200
+
             # Submitting and withdrawing are mutually exclusive: resubmitting a
             # withdrawn response puts it back in the running.
             response.is_submitted = True

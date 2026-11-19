@@ -1,6 +1,9 @@
 """notify_roles_on_submit: emailing chosen event roles when a response is submitted."""
 from app import db
-from app.forms.models import Form, FormAnswer
+from datetime import timedelta
+
+from app.forms.models import Form, FormAnswer, FormResponse
+from app.outcome.models import Outcome, Status
 from app.forms.notifications import validate_notify_roles
 from app.forms.tests.test_new_form_system import NewFormSystemTestCase
 from app.outbox.models import OutboxMessage
@@ -65,6 +68,66 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         subjects = [m.subject for m in self._staff_emails() if m.recipient == 'editor@test.com']
         self.assertEqual(len(subjects), 2)
         self.assertTrue(subjects[1].startswith('Version 2 submitted: Application'))
+
+    def _editor_emails(self):
+        return [m for m in self._staff_emails() if m.recipient == 'editor@test.com']
+
+    def _confirmations(self):
+        return (db.session.query(OutboxMessage)
+                .filter_by(channel='email', template_key='application-submitted').all())
+
+    def test_submitting_twice_without_changes_emails_once(self):
+        self._set_roles(self.app_form_id, ['submissions-editor'])
+        response_id = self._application(self.applicant_id, submitted=False)
+        first, _ = self._submit(self.app_form_id, response_id, 'applicant@test.com')
+        submitted_at = db.session.query(FormResponse).get(response_id).submitted_timestamp
+        second, data = self._submit(self.app_form_id, response_id, 'applicant@test.com')
+
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(data['version'], 1)
+        self.assertEqual(len(self._editor_emails()), 1)
+        self.assertEqual(len(self._confirmations()), 1)
+        # Nothing about the submission changed, its time included.
+        self.assertEqual(db.session.query(FormResponse).get(response_id).submitted_timestamp, submitted_at)
+
+    def test_an_unchanged_resubmit_after_a_decision_is_announced(self):
+        self._set_roles(self.app_form_id, ['submissions-editor'])
+        response_id = self._application(self.applicant_id, submitted=False)
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+        paper = db.session.query(FormResponse).get(response_id)
+        paper.submitted_timestamp -= timedelta(minutes=1)
+        outcome = Outcome(self.event_id, self.applicant_id, Status.ACCEPT_W_REVISION, self.admin_id)
+        db.session.add(outcome)
+        db.session.flush()
+        outcome.link_response(paper)
+        db.session.commit()
+
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+
+        self.assertEqual(len(self._editor_emails()), 2)
+        self.assertEqual(len(self._confirmations()), 2)
+
+    def test_resubmitting_after_a_withdrawal_is_announced(self):
+        self._set_roles(self.app_form_id, ['submissions-editor'])
+        response_id = self._application(self.applicant_id, submitted=False)
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+        withdrawn, _ = self._json('post', '/api/v1/forms/{}/responses/{}/withdraw'.format(
+            self.app_form_id, response_id), 'applicant@test.com')
+        self.assertEqual(withdrawn.status_code, 200)
+
+        self._submit(self.app_form_id, response_id, 'applicant@test.com')
+
+        self.assertEqual(len(self._editor_emails()), 2)
+
+    def test_a_review_submitted_twice_emails_once(self):
+        self._set_roles(self.review_form_id, ['submissions-editor'])
+        application_id = self._application(self.applicant_id, title='Flood maps')
+        review_id = self._response(self.review_form_id, self.reviewer_id,
+                                   {self.score_q_id: '4'}, linked_response_id=application_id)
+        self._submit(self.review_form_id, review_id, 'reviewer@test.com')
+        self._submit(self.review_form_id, review_id, 'reviewer@test.com')
+
+        self.assertEqual(len(self._editor_emails()), 1)
 
     def test_a_submitted_review_emails_the_review_forms_roles(self):
         self._set_roles(self.review_form_id, ['submissions-editor'])

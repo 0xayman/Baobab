@@ -230,6 +230,7 @@ export default function ReviewPage({ event, match, history }) {
             showConfirmation={false}
             readOnly={!data.review_form.is_open}
             autoSaveInterval={isSubmitted ? 0 : 30000}
+            resubmitNeedsChanges={isSubmitted}
           />
         </section>
       </div>
