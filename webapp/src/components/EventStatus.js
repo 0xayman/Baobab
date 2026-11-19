@@ -493,7 +493,7 @@ class EventStatus extends Component {
       ? "inline-flex items-center justify-center gap-2 whitespace-nowrap font-sans font-semibold text-sm leading-none rounded-lg transition-all duration-150 cursor-pointer px-5 py-2.5 bg-surface-high text-foreground hover:bg-surface-high/80 border border-border"
       : "btn " + definition.submissionLinkClass;
 
-    if (definition.link && this.props.submissionLink) {
+    if (definition.link && definition.submissionLink) {
       return (
         <div className={this.props.longForm ? "flex flex-wrap gap-3 mt-4" : "inline-btn-container"}>
           <div className={this.props.longForm ? "" : "inline-btn-container"}>

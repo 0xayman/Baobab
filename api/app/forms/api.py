@@ -1092,7 +1092,7 @@ class FormResponseAPI(restful.Resource):
                 if not response:
                     return {'message': 'Response not found'}, 404
                 
-                return _serialize_own_response(response), 200
+                return serialize_response(response), 200
             
         except Exception as e:
             LOGGER.error(f"Error getting response for form {form_id}: {str(e)}")

@@ -28,3 +28,12 @@ class AuthorListTest(PaperDecisionTestCase):
         self._decide('ACCEPT_W_REVISION', self.paper_id)
         self._decide('ACCEPTED', self.paper_id)
         self.assertEqual(self._my_papers()[self.paper_id]['decision']['status'], 'ACCEPTED')
+
+    def test_other_authors_papers_are_not_listed(self):
+        self.seed_static_data()
+        self._decide('REJECTED', self.paper_id)
+        other = self.add_user('other@example.com', 'Otto', 'Other', password='pw')
+        headers = self.get_auth_header_for('other@example.com', 'pw')
+        status, data = self._json('get', '/api/v1/forms/{}/responses'.format(self.paper_form_id), headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(data['responses'], [])

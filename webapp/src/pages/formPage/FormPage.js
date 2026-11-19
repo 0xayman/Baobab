@@ -320,6 +320,9 @@ const FormPage = (props) => {
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
                         <i className="fas fa-gavel text-xs"></i>
                         {t(DECISION_LABELS[response.decision.status] || response.decision.status)}
+                        {response.decision.version && response.decision.version !== response.version
+                          ? ` (${t('Version {{number}}', { number: response.decision.version })})`
+                          : ''}
                       </span>
                     )}
                   </div>
