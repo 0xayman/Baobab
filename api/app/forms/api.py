@@ -26,6 +26,7 @@ from app.forms import lifecycle as form_lifecycle
 from app.forms import versions as form_versions
 from app.forms import notifications as form_notifications
 from app.forms.decision_options import validate_decision_options
+from app.forms import shared_reviews
 from app.forms import review_rounds
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
@@ -53,6 +54,11 @@ def _settings_error(settings):
             or form_system.validate_review_settings(settings)
             or form_notifications.validate_notify_roles(settings)
             or validate_decision_options(settings))
+
+
+def _question_settings_error(settings):
+    """An error message if question `settings` are malformed, else None."""
+    return shared_reviews.validate_question_settings(settings)
 
 
 def serialize_form(form, language='en', include_inactive=False):
@@ -655,6 +661,9 @@ class FormStructureAPI(restful.Resource):
                 for question_data in section_data.get('questions', []):
                     if 'id' in question_data:
                         incoming_question_ids.append(question_data['id'])
+                    question_error = _question_settings_error(question_data.get('settings'))
+                    if question_error:
+                        return _error(question_error, 400)
             
             # Soft delete sections that are no longer in the structure
             for section in form.sections:
@@ -1325,6 +1334,26 @@ class FormResponseVersionsAPI(restful.Resource):
 
         except Exception as e:
             LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")
+            LOGGER.error(traceback.format_exc())
+            return errors.DB_NOT_AVAILABLE
+
+
+class FormResponseReviewCommentsAPI(restful.Resource):
+    """The review answers shared with a paper's author (see
+    app.forms.shared_reviews). Only the paper's owner can read them; anyone
+    else gets 404."""
+
+    @auth_required
+    def get(self, form_id, response_id):
+        try:
+            response = db.session.query(FormResponse).filter_by(id=response_id, form_id=form_id).first()
+            if response is None or response.user_id != g.current_user['id']:
+                return _error('Response not found', 404)
+            language = request.args.get('language') or response.language or 'en'
+            return shared_reviews.shared_review_answers(response, language), 200
+
+        except Exception as e:
+            LOGGER.error(f"Error listing review comments of response {response_id}: {str(e)}")
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 

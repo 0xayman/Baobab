@@ -1907,5 +1907,8 @@
     "The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.": "Les décisions que les éditeurs peuvent enregistrer sur une réponse. Si aucune n'est choisie, les décisions habituelles pour ce type d'événement sont proposées.",
     "New submission": "Nouvelle soumission",
     "Record this decision: {{decision}}": "Enregistrer cette décision : {{decision}}",
-    "Notify the applicant by email": "Informer le candidat par e-mail"
+    "Notify the applicant by email": "Informer le candidat par e-mail",
+    "Reviewer {{number}}": "Évaluateur {{number}}",
+    "No reviews have been shared with you yet.": "Aucune évaluation ne vous a encore été communiquée.",
+    "Share the answers with the applicant once their paper has a decision": "Communiquer les réponses au candidat une fois qu'une décision a été prise sur son article"
 }

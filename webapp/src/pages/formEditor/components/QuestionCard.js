@@ -256,6 +256,20 @@ const QuestionCard = memo(({
           />
         )}
 
+        {includeReviewTypes && !['information', 'sub-heading'].includes(question.type) && (
+          <label className="flex items-center gap-2 mt-3 text-sm text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!(question.settings && question.settings.visible_to_applicant)}
+              onChange={(e) => handleSettingsChange({
+                ...(question.settings || {}),
+                visible_to_applicant: e.target.checked ? true : undefined
+              })}
+            />
+            {t('Share the answers with the applicant once their paper has a decision')}
+          </label>
+        )}
+
         {hasCountrySettings && (
           <CountryEditor
             settings={question.settings && question.settings.countryOptions}

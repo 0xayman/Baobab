@@ -23,7 +23,25 @@ export const formResponseService = {
     exportResponsesToGoogleSheets,
     getResponseStats,
     getFormResponsesSummary,
-    getResponseVersions
+    getResponseVersions,
+    getReviewComments
+}
+
+/** The review answers shared with the caller about their own paper, by version. */
+function getReviewComments(formId, responseId) {
+    return axios.get(baseUrl + `/api/v1/forms/${formId}/responses/${responseId}/review-comments`, {
+        headers: authHeader()
+    })
+    .then(function(response) {
+        return { versions: response.data, error: "", statusCode: response.status };
+    })
+    .catch(function(error) {
+        return {
+            versions: null,
+            error: extractErrorMessage(error),
+            statusCode: error.response && error.response.status
+        };
+    });
 }
 
 /**

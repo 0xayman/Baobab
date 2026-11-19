@@ -19,7 +19,7 @@ import click
 
 from app import app, db
 from app.events.models import Event, EventType
-from app.forms.models import Form, FormAnswer, FormResponse, FormResponseVersion
+from app.forms.models import Form, FormAnswer, FormQuestion, FormQuestionTranslation, FormResponse, FormResponseVersion
 from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY
 from app.forms.versions import record_version
 from app.organisation.models import Organisation
@@ -49,10 +49,15 @@ PAPER_QUESTIONS = [
     ('keywords', 'short-text', 'Keywords', 'Mots-clés', None, None),
 ]
 
+AUTHOR_COMMENTS_KEY = 'author_comments'
+
 REVIEW_QUESTIONS = [
     ('score', 'numeric', 'Overall score (1-5)', 'Note globale (1-5)', None, {'weight': 1}),
     ('comments', 'long-text', 'Comments for the editor', "Commentaires pour l'éditeur", None, None),
+    (AUTHOR_COMMENTS_KEY, 'long-text', 'Comments for the author', "Commentaires pour l'auteur", None,
+     {'visible_to_applicant': True}),
 ]
+AUTHOR_COMMENTS = 'Please describe the evaluation data in more detail and compare with earlier work.'
 
 # One entry per author: the decision recorded for them (None for no decision)
 # and their papers. A paper is a list of submissions, oldest first, each
@@ -225,6 +230,24 @@ def _decision_options(paper_form):
         'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'])
 
 
+def _share_review_comments(review_form):
+    """A review form seeded before review answers could be shared gets the
+    Comments for the author question, which is shared once a paper has a
+    decision."""
+    if any(q.key == AUTHOR_COMMENTS_KEY for q in review_form.questions):
+        return
+    section = review_form.sections[0]
+    key, qtype, en, fr, _, settings = REVIEW_QUESTIONS[-1]
+    question = FormQuestion(review_form.id, section.id, len(review_form.questions) + 1, qtype,
+                            key=key, settings=settings)
+    db.session.add(question)
+    db.session.flush()
+    db.session.add(FormQuestionTranslation(question.id, 'en', en))
+    db.session.add(FormQuestionTranslation(question.id, 'fr', fr))
+    db.session.flush()
+    db.session.expire(review_form, ['questions'])
+
+
 def _set_answers(response, questions, values):
     existing = {a.question_id: a for a in response.answers if a.is_active}
     for key, value in values.items():
@@ -268,8 +291,9 @@ def _review(review_form, reviewer, paper, version, days_ago, score, comments, no
     db.session.add(review)
     db.session.flush()
     questions = {q.key: q for q in review_form.questions}
-    for key, value in (('score', score), ('comments', comments)):
-        if value is not None:
+    author_comments = AUTHOR_COMMENTS if days_ago is not None else None
+    for key, value in (('score', score), ('comments', comments), (AUTHOR_COMMENTS_KEY, author_comments)):
+        if value is not None and key in questions:
             db.session.add(FormAnswer(review.id, questions[key].id, str(value)))
     db.session.flush()
     if days_ago is not None:
@@ -348,6 +372,7 @@ def seed_jaisd_demo(org_domain, reset):
     paper_form, review_form, questions = _forms(event, users['editor'])
     _notify_editors(paper_form, review_form)
     _decision_options(paper_form)
+    _share_review_comments(review_form)
 
     _role(event, users['editor'], 'admin')
     _role(event, users['subeditor'], 'submissions-editor')
