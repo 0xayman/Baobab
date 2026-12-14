@@ -1,7 +1,7 @@
 from flask import g
 import flask_restful as restful
 from flask_restful import reqparse, fields, marshal_with
-from app.utils.auth import auth_required, event_admin_required, submissions_editor_required
+from app.utils.auth import auth_required, event_admin_required, review_manager_required
 from app.tags.repository import TagRepository as tag_repository
 from app.utils import errors
 from app.tags.models import Tag, TagTranslation, TagType
@@ -42,7 +42,7 @@ def _serialize_tag(tag, language):
 
 class TagAPI(restful.Resource):
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, event_id):
         req_parser = reqparse.RequestParser()
         req_parser.add_argument('id', type=int, required=True)
@@ -112,7 +112,7 @@ class TagAPI(restful.Resource):
         return _serialize_tag_detail(tag), 200
     
 class TagListAPI(restful.Resource):
-    @submissions_editor_required
+    @review_manager_required
     def get(self, event_id):
         req_parser = reqparse.RequestParser()
         req_parser.add_argument('language', type=str, required=True)
@@ -124,7 +124,7 @@ class TagListAPI(restful.Resource):
         return [_serialize_tag(t, language) for t in tags]
 
 class TagListConfigAPI(restful.Resource):
-    @submissions_editor_required
+    @review_manager_required
     def get(self, event_id):
 
         tags = tag_repository.get_all_for_event(event_id)
@@ -132,6 +132,6 @@ class TagListConfigAPI(restful.Resource):
         return [_serialize_tag_detail(t) for t in tags]
 
 class TagTypeListAPI(restful.Resource):
-    @submissions_editor_required
+    @review_manager_required
     def get(self, event_id):
         return [t.value.upper() for t in TagType]

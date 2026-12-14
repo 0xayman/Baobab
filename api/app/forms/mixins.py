@@ -11,8 +11,8 @@ from app.utils import errors
 from app.utils.auth import get_user_from_request
 from app.users.repository import UserRepository as user_repository
 
-# The forms a submissions editor may read and tag.
-SUBMISSIONS_EDITOR_FORM_TYPES = (form_system.APPLICATION, form_system.REVIEW)
+# The forms a review manager may read and tag.
+REVIEW_MANAGER_FORM_TYPES = (form_system.APPLICATION, form_system.REVIEW)
 
 
 def is_admin_of_form(form):
@@ -45,8 +45,8 @@ def can_view_form_responses(form):
         return False
     if user_info.is_form_response_viewer(form.event_id):
         return True
-    return (form.form_type in SUBMISSIONS_EDITOR_FORM_TYPES
-            and user_info.is_submissions_editor(form.event_id))
+    return (form.form_type in REVIEW_MANAGER_FORM_TYPES
+            and user_info.is_review_manager(form.event_id))
 
 
 def form_admin_required(func):
@@ -89,7 +89,7 @@ def verify_form_event(form, event_id):
 
 def verify_form_readable(form, event_id):
     """verify_form_event for the endpoints behind form_response_viewer_required.
-    That decorator admits submissions editors, who may read only some of the
+    That decorator admits review managers, who may read only some of the
     event's forms, so the caller's access to this particular form is checked
     as well."""
     return verify_form_event(form, event_id) and can_view_form_responses(form)

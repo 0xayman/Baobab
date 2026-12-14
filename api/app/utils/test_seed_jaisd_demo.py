@@ -57,7 +57,7 @@ class SeedJaisdDemoCommandTest(ApiTestCase):
                  for role, (email, _, _) in ACCOUNTS.items()}
         roles = {(r.user_id, r.role) for r in EventRole.query.filter_by(event_id=event.id)}
         self.assertEqual(roles, {(users['editor'].id, 'admin'),
-                                 (users['subeditor'].id, 'submissions-editor'),
+                                 (users['subeditor'].id, 'review-manager'),
                                  (users['reviewer'].id, 'reviewer'),
                                  (users['reviewer2'].id, 'reviewer')})
 

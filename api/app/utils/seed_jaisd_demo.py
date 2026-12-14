@@ -3,7 +3,7 @@ looking at the journal workflow by hand.
 
 Creates one JOURNAL event in the organisation served at `localhost`, with a
 paper submission form that allows several papers per author, a linked review
-form with review rounds on, an editor (event admin), a submissions editor,
+form with review rounds on, an editor (event admin), a review manager,
 two reviewers and four authors whose papers are in different states. Every
 account gets the password in BAOBAB_TEST_PASSWORD.
 
@@ -18,7 +18,8 @@ from datetime import datetime, timedelta
 import click
 
 from app import app, db
-from app.events.models import Event, EventType
+from app.events.models import Event, EventRole, EventType
+from app.forms.notifications import EVENT_ROLES
 from app.forms.models import Form, FormAnswer, FormQuestion, FormQuestionTranslation, FormResponse, FormResponseVersion
 from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY
 from app.forms.versions import record_version
@@ -258,12 +259,12 @@ def _forms(event, created_by):
 
 
 def _notify_editors(paper_form, review_form):
-    """Admins and submissions editors are emailed when a paper is submitted,
-    and submissions editors when a review is."""
+    """Admins and review managers are emailed when a paper is submitted,
+    and review managers when a review is."""
     paper_form.settings = dict(paper_form.settings or {},
-                               notify_roles_on_submit=['admin', 'submissions-editor'])
+                               notify_roles_on_submit=['admin', 'review-manager'])
     review_form.settings = dict(review_form.settings or {},
-                                notify_roles_on_submit=['submissions-editor'])
+                                notify_roles_on_submit=['review-manager'])
 
 
 def _decision_options(paper_form):
@@ -462,8 +463,12 @@ def seed_jaisd_demo(org_domain, reset):
     _limit_score(review_form)
     _paper_files(paper_form)
 
+    # A role the system doesn't check for grants nothing, so none is left on
+    # the demo journal.
+    EventRole.query.filter(EventRole.event_id == event.id,
+                           ~EventRole.role.in_(EVENT_ROLES)).delete(synchronize_session=False)
     _role(event, users['editor'], 'admin')
-    _role(event, users['subeditor'], 'submissions-editor')
+    _role(event, users['subeditor'], 'review-manager')
     _role(event, users['reviewer'], 'reviewer')
     _role(event, users['reviewer2'], 'reviewer')
 

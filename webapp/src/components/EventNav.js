@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { NavLink } from 'react-router-dom';
 import { withTranslation } from 'react-i18next';
-import { isEventAdmin, isRegistrationAdmin, isRegistrationVolunteer, isEventReviewer, isProgrammeEditor, isCommsOfficer, isFormResponseViewer, isSubmissionsEditor } from '../utils/user';
+import { isEventAdmin, isRegistrationAdmin, isRegistrationVolunteer, isEventReviewer, isProgrammeEditor, isCommsOfficer, isFormResponseViewer, isReviewManager } from '../utils/user';
 
 class EventNav extends Component {
   render() {
@@ -106,8 +106,8 @@ class EventNav extends Component {
           </SidebarSection>
         )}
 
-        {!isEventAdmin(this.props.user, this.props.event) && isSubmissionsEditor(this.props.user, this.props.event) && this.props.event && (
-          <SidebarSection title={t('Submissions')}>
+        {!isEventAdmin(this.props.user, this.props.event) && isReviewManager(this.props.user, this.props.event) && this.props.event && (
+          <SidebarSection title={t('Reviews')}>
             <SidebarLink to={`/${this.props.eventKey}/formResponses`} label={t('Form Responses')} />
             {/* The legacy review pages call admin-only endpoints. */}
             {this.props.event.uses_new_forms && (
@@ -119,7 +119,7 @@ class EventNav extends Component {
           </SidebarSection>
         )}
 
-        {!isEventAdmin(this.props.user, this.props.event) && !isSubmissionsEditor(this.props.user, this.props.event) && isFormResponseViewer(this.props.user, this.props.event) && this.props.event && (
+        {!isEventAdmin(this.props.user, this.props.event) && !isReviewManager(this.props.user, this.props.event) && isFormResponseViewer(this.props.user, this.props.event) && this.props.event && (
           <SidebarSection title={t('Forms')}>
             <SidebarLink to={`/${this.props.eventKey}/formResponses`} label={t('Form Responses')} />
           </SidebarSection>

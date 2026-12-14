@@ -13,7 +13,7 @@ from app.events.repository import EventRepository as event_repository
 from app.users.repository import UserRepository as user_repository
 from app.email_template.service import queue_email
 
-from app.utils.auth import auth_required, event_admin_required, submissions_editor_required
+from app.utils.auth import auth_required, event_admin_required, review_manager_required
 from app import LOGGER
 from app import db
 from app.utils import errors
@@ -79,7 +79,7 @@ outcome_list_fields = {
 
 
 class OutcomeAPI(restful.Resource):
-    @submissions_editor_required
+    @review_manager_required
     @marshal_with(outcome_fields)
     def get(self, event_id):
         req_parser = reqparse.RequestParser()
@@ -108,7 +108,7 @@ class OutcomeAPI(restful.Resource):
             LOGGER.error("Encountered unknown error: {}".format(traceback.format_exc()))
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     @marshal_with(outcome_fields)
     def post(self, event_id):
         req_parser = reqparse.RequestParser()

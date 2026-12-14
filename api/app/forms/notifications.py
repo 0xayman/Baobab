@@ -9,7 +9,7 @@ SETTING = 'notify_roles_on_submit'
 
 # Every event role the system checks for.
 EVENT_ROLES = (
-    'admin', 'reviewer', 'submissions-editor', 'form-viewer', 'registration-admin',
+    'admin', 'reviewer', 'review-manager', 'form-viewer', 'registration-admin',
     'registration-volunteer', 'treasurer', 'programme-editor', 'comms-officer',
 )
 

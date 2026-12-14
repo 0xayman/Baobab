@@ -20,7 +20,7 @@ const DECISIONS = [
 // api/app/forms/notifications.py. Labels are translation keys.
 const NOTIFY_ROLES = [
   { role: 'admin', label: 'Event Admin' },
-  { role: 'submissions-editor', label: 'Submissions Editor' },
+  { role: 'review-manager', label: 'Review Manager' },
   { role: 'reviewer', label: 'Reviewer' },
   { role: 'form-viewer', label: 'Form Response Viewer' },
   { role: 'registration-admin', label: 'Registration Admin' },

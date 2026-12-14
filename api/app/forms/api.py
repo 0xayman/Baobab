@@ -37,7 +37,7 @@ from app.forms.mixins import (
     form_admin_required, verify_form_event, verify_form_readable, is_admin_of_form,
     can_view_form_responses
 )
-from app.utils.auth import auth_required, event_admin_required, submissions_editor_required, form_response_viewer_required
+from app.utils.auth import auth_required, event_admin_required, review_manager_required, form_response_viewer_required
 from app.utils import errors
 from app import db, LOGGER
 from app.users.models import AppUser
@@ -576,7 +576,7 @@ class FormStructureAPI(restful.Resource):
             if not form:
                 return errors.FORM_NOT_FOUND
 
-            # Form-viewers and submissions editors read the structure to render
+            # Form-viewers and review managers read the structure to render
             # the responses they review, so they see it as admins do, inactive
             # questions included.
             is_admin = is_admin_of_form(form) or can_view_form_responses(form)
@@ -2279,7 +2279,7 @@ class FormReviewAssignmentAPI(restful.Resource):
     This avoids any new model: assignment = pre-created unfilled FormResponse.
     """
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         """Return per-reviewer allocation and completion counts, with reviewer tags."""
         try:
@@ -2360,7 +2360,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def post(self, form_id, event_id):
         """Assign N reviews to a reviewer, optionally filtered by response tags."""
         try:
@@ -2485,7 +2485,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def delete(self, form_id, event_id):
         """Remove up to N unstarted (no answers) review assignments, optionally filtered by tags."""
         try:
@@ -2560,7 +2560,7 @@ class FormReviewAssignmentAPI(restful.Resource):
 class FormResponseTagAPI(restful.Resource):
     """Add or remove tags from a FormResponse (application response)."""
 
-    @submissions_editor_required
+    @review_manager_required
     def post(self, form_id, response_id, event_id):
         """Add a tag to a FormResponse."""
         try:
@@ -2606,7 +2606,7 @@ class FormResponseTagAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def delete(self, form_id, response_id, event_id):
         """Remove a tag from a FormResponse."""
         try:
@@ -2694,7 +2694,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             return None
         return review_form
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, response_id, event_id):
         """List all review assignments (reviewer + status) for an application response."""
         try:
@@ -2744,7 +2744,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def post(self, form_id, response_id, event_id):
         """Assign a reviewer to an application response by email."""
         try:
@@ -2809,7 +2809,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def delete(self, form_id, response_id, event_id):
         """Remove a not-yet-submitted reviewer assignment."""
         try:
@@ -2850,7 +2850,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
 class FormReviewSummaryAPI(restful.Resource):
     """Count unallocated reviews for a new-style review form, optionally filtered by response tags."""
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         try:
             # event_id is scoped into the lookup so an admin of another event
