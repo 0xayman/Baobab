@@ -1464,7 +1464,8 @@ class FormResponseVersionsAPI(restful.Resource):
             if (response.user_id != g.current_user['id']
                     and not can_view_form_responses(response.form)):
                 return errors.FORBIDDEN
-            return [form_versions.serialize_version(v) for v in response.versions], 200
+            removed = form_versions.removed_questions(response)
+            return [form_versions.serialize_version(v, removed) for v in response.versions], 200
 
         except Exception as e:
             LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")

@@ -284,6 +284,9 @@ class ValidationError(str, enum.Enum):
 # column with values joined by this separator.
 MULTI_VALUE_SEPARATOR = ' ; '
 
+# Types whose stored value is several choices joined by MULTI_VALUE_SEPARATOR.
+MULTI_CHOICE_QUESTION_TYPES = ('checkboxes', 'multi-checkbox')
+
 # Types whose stored value is a boolean-ish string rather than free text.
 BOOLEAN_QUESTION_TYPES = ('single-checkbox',)
 

@@ -4,7 +4,7 @@ import json
 
 from app import db
 from app.forms.models import (
-    Form, FormTranslation, FormSection, FormQuestion,
+    Form, FormTranslation, FormSection, FormQuestion, FormQuestionTranslation,
     FormResponse, FormAnswer, FormResponseVersion
 )
 from app.utils.testing import ApiTestCase
@@ -122,6 +122,62 @@ class FormResponseVersionTest(ApiTestCase):
                          [{'question_id': self.title_id, 'value': 'First title'}])
         self.assertEqual(versions[1].answers,
                          [{'question_id': self.title_id, 'value': 'Revised title'}])
+
+    def _add_question(self, question_type, options=None):
+        title = db.session.query(FormQuestion).get(self.title_id)
+        question = FormQuestion(form_id=self.form_id, section_id=title.section_id, order=3,
+                                question_type=question_type, is_required=False)
+        db.session.add(question)
+        db.session.flush()
+        db.session.add(FormQuestionTranslation(question.id, 'en', 'Extra', options=options))
+        db.session.commit()
+        return question.id
+
+    def test_whitespace_around_an_answer_is_not_a_change(self):
+        self.seed_static_data()
+        response_id = self._start()
+        self._submit(response_id)
+
+        self._save(response_id, self.title_id, '  First title \n')
+        self.assertEqual(self._submit(response_id)['version'], 1)
+
+        self._save(response_id, self.title_id, 'First  title')
+        self.assertEqual(self._submit(response_id)['version'], 2)
+
+    def test_reordered_choices_are_not_a_change(self):
+        self.seed_static_data()
+        topics_id = self._add_question('checkboxes', options=[
+            {'value': 'nlp', 'label': 'NLP'}, {'value': 'vision', 'label': 'Vision'},
+            {'value': 'health', 'label': 'Health'}])
+        response_id = self._start()
+        self._save(response_id, topics_id, 'nlp ; vision')
+        self._submit(response_id)
+
+        self._save(response_id, topics_id, 'vision ; nlp')
+        self.assertEqual(self._submit(response_id)['version'], 1)
+
+        self._save(response_id, topics_id, 'vision ; health')
+        self.assertEqual(self._submit(response_id)['version'], 2)
+
+    def test_reordered_words_in_a_text_answer_are_a_change(self):
+        self.seed_static_data()
+        response_id = self._start()
+        self._save(response_id, self.notes_id, 'nlp ; vision')
+        self._submit(response_id)
+
+        self._save(response_id, self.notes_id, 'vision ; nlp')
+        self.assertEqual(self._submit(response_id)['version'], 2)
+
+    def test_a_file_uploaded_again_is_a_change(self):
+        self.seed_static_data()
+        file_id = self._add_question('file')
+        response_id = self._start()
+        self._save(response_id, file_id, json.dumps({'filename': 'blob-1', 'rename': 'paper.pdf'}))
+        self._submit(response_id)
+
+        # The same file sent again is stored under a new id.
+        self._save(response_id, file_id, json.dumps({'filename': 'blob-2', 'rename': 'paper.pdf'}))
+        self.assertEqual(self._submit(response_id)['version'], 2)
 
     def test_blank_answer_is_not_a_change(self):
         self.seed_static_data()

@@ -130,6 +130,7 @@ export default function ResponseVersions({ formId, response, form, language = 'e
         form={form}
         answers={shown ? shown.answers : response.answers}
         language={language}
+        removedQuestions={(shown && shown.removed_questions) || []}
       />
     </div>
   );
