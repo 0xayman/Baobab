@@ -11,7 +11,7 @@ from app.forms import user_lookup
 from app.forms.models import (
     Form, FormSection, FormSectionTranslation,
     FormQuestion, FormQuestionTranslation, FormResponse, FormAnswer,
-    UserLookupAttempt,
+    FormResponseVersion, UserLookupAttempt,
 )
 from app.invitedGuest.models import InvitedGuest
 from app.users.models import AppUser
@@ -424,6 +424,7 @@ class UserLookupSaveTest(ApiTestCase):
         self._assert_submit_error([self._ada()], 'too_few_users')
         self.assertEqual(self._submit_with([self._ada(), self._alan()]).status_code, 200)
         db.session.query(FormAnswer).delete()
+        db.session.query(FormResponseVersion).delete()
         db.session.query(FormResponse).delete()
         db.session.commit()
         self.form_id, self.question_id = self._make_form(settings={'max_users': 1})
@@ -432,6 +433,7 @@ class UserLookupSaveTest(ApiTestCase):
     def test_submit_required_empty_fails_and_optional_empty_passes(self):
         self.assertEqual(self._submit_with('[]').status_code, 200)
         db.session.query(FormAnswer).delete()
+        db.session.query(FormResponseVersion).delete()
         db.session.query(FormResponse).delete()
         db.session.commit()
         self.form_id, self.question_id = self._make_form(is_required=True)

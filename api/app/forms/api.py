@@ -1274,7 +1274,7 @@ class FormResponseSubmitAPI(restful.Resource):
             # isn't asked for a new file, it just changes nothing.
             repeat = form_versions.is_repeat_submission(response)
 
-            validation_errors = self.validate_response(form, response, resubmitting=not repeat)
+            validation_errors = self.validate_response(form, response, sending_version=not repeat)
             if validation_errors:
                 return {
                     'error': 'Validation failed',
@@ -1306,11 +1306,13 @@ class FormResponseSubmitAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
     @staticmethod
-    def validate_response(form, response, resubmitting=False):
+    def validate_response(form, response, sending_version=False):
         """The validation errors of `response` as it stands, empty when it is
-        valid. `resubmitting` also applies the rules that only hold when a new
-        version is being sent in (a new file where the question asks for one);
-        saving an edit to a submitted response doesn't send a version."""
+        valid. `sending_version` also applies what is only asked of a version
+        being sent in: a new file where the question asks for one, and an
+        answer to a required question that is held back until a submission or
+        a decision. Saving an edit to a submitted response doesn't send a
+        version, so an author can save a revision before it is complete."""
         with db.session.no_autoflush:
             # Server-side validation (backup to client validation)
             # Build answers dictionary for dependency evaluation
@@ -1390,6 +1392,9 @@ class FormResponseSubmitAPI(restful.Resource):
 
                     # Check if required question is missing an answer
                     if question.is_required and question.id not in answered_question_ids:
+                        if not sending_version and (after_first_submit.is_held_back(question)
+                                                    or after_decision.decisions_for(question)):
+                            continue
                         validation_errors.append({
                             'question_id': question.id,
                             'error': ValidationError.REQUIRED.value
@@ -1444,7 +1449,7 @@ class FormResponseSubmitAPI(restful.Resource):
                 
                 # Validate the answer
                 is_valid, error = answer.validate(response.language)
-                if is_valid and resubmitting and new_file_each_version.needs_new_file(answer, response):
+                if is_valid and sending_version and new_file_each_version.needs_new_file(answer, response):
                     is_valid, error = False, ValidationError.NEW_FILE_REQUIRED
                 if not is_valid:
                     validation_errors.append({

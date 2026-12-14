@@ -14,8 +14,13 @@ def validate_question_settings(settings):
     return None
 
 
+def is_held_back(question):
+    """Whether `question` waits for its response's first submission."""
+    settings = question.settings if isinstance(question.settings, dict) else {}
+    return bool(settings.get(SETTING))
+
+
 def hidden_before_first_submit(question, response):
     """Whether `question` is hidden from `response` because the response has
     never been submitted."""
-    settings = question.settings if isinstance(question.settings, dict) else {}
-    return bool(settings.get(SETTING)) and not response.version
+    return is_held_back(question) and not response.version

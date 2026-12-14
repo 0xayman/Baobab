@@ -56,6 +56,26 @@ class AfterFirstSubmitTest(ReviewRoundsTestCase):
         self.assertEqual(status, 200, data)
         self.assertEqual(data['version'], 2)
 
+    def test_saving_an_edit_does_not_need_it_yet(self):
+        self.seed_static_data()
+        url = '/api/v1/forms/{}/responses'.format(self.paper_form_id)
+        status, data = self._json('put', url, self.author_headers, {
+            'response_id': self.paper_id, 'answers': [{'question_id': self.title_id, 'value': ''}]})
+        self.assertEqual(status, 400)
+        # The edit is refused for the title it blanks, not for the letter.
+        self.assertEqual({d['question_id'] for d in data['details']}, {self.title_id})
+
+        status, data = self._json('put', url, self.author_headers, {
+            'response_id': self.paper_id, 'answers': [{'question_id': self.title_id, 'value': 'Second title'}]})
+        self.assertEqual(status, 200, data)
+
+    def test_submitting_again_unchanged_does_not_ask_for_it(self):
+        self.seed_static_data()
+        status, data = self._submit()
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data['unchanged'])
+        self.assertEqual(data['version'], 1)
+
     def test_validation(self):
         self.assertIsNone(validate_question_settings({}))
         self.assertIsNone(validate_question_settings({'after_first_submit': True}))
