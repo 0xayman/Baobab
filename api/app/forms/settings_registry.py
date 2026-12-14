@@ -9,11 +9,13 @@ Event type is a preset, not a switch: EVENT_TYPE_PRESETS gives the settings a
 new form starts with in an event of each type, and is read once, when the form
 is created. Running code reads the stored setting and never the event type.
 """
+from copy import deepcopy
+
 from app import db
 from app.events.models import Event, EventType
 from app.forms import after_decision, after_first_submit, new_file_each_version, shared_reviews
 from app.forms import notifications, revision_lock
-from app.forms.decision_options import SETTING as DECISION_OPTIONS, validate_decision_options
+from app.forms.decision_options import SETTING as DECISION_OPTIONS, option, validate_decision_options
 from app.forms.linked_display import LINKED_DISPLAY_KEY, validate_linked_display
 from app.forms.system import APPLICATION, REVIEW
 
@@ -76,7 +78,32 @@ _FORM_SETTINGS_BY_KEY = {setting.key: setting for setting in FORM_SETTINGS}
 # form type. They are laid over the registered defaults.
 EVENT_TYPE_PRESETS = {
     EventType.JOURNAL: {
-        APPLICATION: {notifications.SETTING: ['admin']},
+        APPLICATION: {
+            notifications.SETTING: ['admin'],
+            DECISION_OPTIONS: [
+                option('ACCEPTED', notify=True, final=True),
+                option('ACCEPT_W_REVISION', notify=True),
+                option('REJECT_W_ENCOURAGEMENT', notify=True),
+                option('REJECTED', notify=True, final=True),
+            ],
+        },
+    },
+    EventType.CALL: {
+        APPLICATION: {
+            DECISION_OPTIONS: [
+                # An accepted applicant hears through their offer.
+                option('ACCEPTED', final=True),
+                option('REJECTED', notify=True, final=True),
+            ],
+        },
+    },
+    EventType.EVENT: {
+        APPLICATION: {
+            DECISION_OPTIONS: [
+                option('REJECTED', notify=True, final=True),
+                option('WAITLIST', notify=True),
+            ],
+        },
     },
 }
 
@@ -123,7 +150,7 @@ def creation_defaults(form_type, event_type=None):
     defaults = {setting.key: setting.defaults[form_type]
                 for setting in FORM_SETTINGS if form_type in setting.defaults}
     preset = EVENT_TYPE_PRESETS.get(event_type, {}).get(form_type, {})
-    defaults.update({key: _copy(value) for key, value in preset.items()})
+    defaults.update(deepcopy(preset))
     return defaults
 
 
@@ -145,7 +172,3 @@ def form_setting(form, key):
     type when the form never stored it."""
     value = (form.settings or {}).get(key)
     return _FORM_SETTINGS_BY_KEY[key].defaults.get(form.form_type) if value is None else value
-
-
-def _copy(value):
-    return list(value) if isinstance(value, list) else value

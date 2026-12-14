@@ -36,6 +36,30 @@ class SettingsRegistryTest(ApiTestCase):
         self.assertEqual(reply.status_code, 201)
         self.assertEqual(self.stored_settings(reply)['notify_roles_on_submit'], ['admin'])
 
+    def test_a_submission_form_starts_with_its_event_types_decisions(self):
+        expected = {
+            EventType.JOURNAL: ['ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'],
+            EventType.CALL: ['ACCEPTED', 'REJECTED'],
+            EventType.EVENT: ['REJECTED', 'WAITLIST'],
+            EventType.AWARD: None,
+        }
+        for event_type, statuses in expected.items():
+            defaults = settings_registry.creation_defaults('application', event_type)
+            offered = defaults.get('decision_options')
+            self.assertEqual(offered and [o['status'] for o in offered], statuses, event_type)
+            self.assertIsNone(settings_registry.validate_form_settings(defaults, 'application'))
+
+    def test_a_journal_submission_form_is_created_with_the_journal_decisions(self):
+        self.seed(EventType.JOURNAL)
+        reply = self.create_form('application')
+        self.assertEqual(reply.status_code, 201)
+        self.assertEqual(self.stored_settings(reply)['decision_options'], [
+            {'status': 'ACCEPTED', 'notify': True, 'final': True},
+            {'status': 'ACCEPT_W_REVISION', 'notify': True, 'final': False},
+            {'status': 'REJECT_W_ENCOURAGEMENT', 'notify': True, 'final': False},
+            {'status': 'REJECTED', 'notify': True, 'final': True},
+        ])
+
     def test_other_event_types_start_with_nobody_notified(self):
         self.seed(EventType.EVENT)
         reply = self.create_form('application')
@@ -71,8 +95,8 @@ class SettingsRegistryTest(ApiTestCase):
 
     def test_validation_by_form_type(self):
         validate = settings_registry.validate_form_settings
-        self.assertIsNone(validate({'decision_options': ['ACCEPTED']}, 'application'))
-        self.assertIsNotNone(validate({'decision_options': ['ACCEPTED']}, 'review'))
+        self.assertIsNone(validate({'decision_options': [{'status': 'ACCEPTED'}]}, 'application'))
+        self.assertIsNotNone(validate({'decision_options': [{'status': 'ACCEPTED'}]}, 'review'))
         self.assertIsNotNone(validate({'num_reviews_required': 0}, 'review'))
         self.assertIsNone(validate({'notify_roles_on_submit': ['admin']}, 'review'))
         self.assertIsNone(validate({'notify_roles_on_submit': ['admin']}, None))

@@ -501,7 +501,6 @@
     "Important: Response Cannot Be Edited After Submission": "Important: Response Cannot Be Edited After Submission",
     "In (any of)": "In (any of)",
     "In Progress": "In Progress",
-    "In Review": "In Review",
     "Inactive": "Inactive",
     "Inactive forms are hidden from users": "Inactive forms are hidden from users",
     "Include Regions": "Include Regions",
@@ -671,7 +670,6 @@
     "No maximum": "No maximum",
     "No minimum": "No minimum",
     "No options yet. Add at least one option.": "No options yet. Add at least one option.",
-    "No outcome options configured for this event type.": "No outcome options configured for this event type.",
     "No pending connection requests.": "No pending connection requests.",
     "No pending outgoing requests.": "No pending outgoing requests.",
     "No reported messages.": "No reported messages.",
@@ -1330,7 +1328,6 @@
     "Your registration fee has been waived": "Your registration fee has been waived",
     "Your registration is pending payment confirmation": "Your registration is pending payment confirmation",
     "Your submission to {{event}} has been accepted with minor revision. Please keep an eye out for further communication.": "Your submission to {{event}} has been accepted with minor revision. Please keep an eye out for further communication.",
-    "Your submission to {{event}} is in review. We will get back to you as soon as a decision has been made.": "Your submission to {{event}} is in review. We will get back to you as soon as a decision has been made.",
     "Your submission to {{event}} was not accepted, but you are encouraged to revise and resubmit it.": "Your submission to {{event}} was not accepted, but you are encouraged to revise and resubmit it.",
     "account has been created, but before you can use it, we need to verify your email address. Please check your email (and spam folder) for a message containing a link to verify your email address.": "account has been created, but before you can use it, we need to verify your email address. Please check your email (and spam folder) for a message containing a link to verify your email address.",
     "and applications are now closed.": "and applications are now closed.",
@@ -1924,7 +1921,6 @@
     "The email names the person who submitted, so reviewers would learn who wrote each paper or review.": "The email names the person who submitted, so reviewers would learn who wrote each paper or review.",
     "Change decision": "Change decision",
     "Decisions": "Decisions",
-    "The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.": "The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.",
     "New submission": "New submission",
     "Record this decision: {{decision}}": "Record this decision: {{decision}}",
     "Notify the applicant by email": "Notify the applicant by email",
@@ -2036,5 +2032,9 @@
     "Please add fewer people": "Please add fewer people",
     "One of the selected people no longer has an account": "One of the selected people no longer has an account",
     "One of the selected people has changed their name. Remove them and add them again.": "One of the selected people has changed their name. Remove them and add them again.",
-    "This is your own submission. Another review manager or an event admin handles its review.": "This is your own submission. Another review manager or an event admin handles its review."
+    "This is your own submission. Another review manager or an event admin handles its review.": "This is your own submission. Another review manager or an event admin handles its review.",
+    "This form offers no decisions. Add them under Decisions in the form settings.": "This form offers no decisions. Add them under Decisions in the form settings.",
+    "The decisions that can be recorded on a response, and what recording each one does. With none chosen, no decision can be recorded.": "The decisions that can be recorded on a response, and what recording each one does. With none chosen, no decision can be recorded.",
+    "Email the applicant by default": "Email the applicant by default",
+    "Ends the review": "Ends the review"
 }

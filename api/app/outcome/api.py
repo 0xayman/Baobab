@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.forms import own_papers
 from app.forms import system as form_system
-from app.forms.decision_options import decision_options
+from app.forms.decision_options import decision_option
 from app.forms.models import FormResponse
 from app.outcome.models import Outcome, Status
 from app.outcome.repository import OutcomeRepository as outcome_repository
@@ -43,6 +43,8 @@ DECISION_EMAILS = {
     Status.ACCEPT_W_REVISION: 'outcome-accept-w-revision',
     Status.REJECT_W_ENCOURAGEMENT: 'outcome-reject-w-encouragement',
 }
+# A decision on a person rather than a paper has no form to say whether it is
+# emailed; these are.
 EMAILED_BY_DEFAULT = (Status.REJECTED, Status.WAITLIST)
 # These templates can name the paper the decision is on.
 PAPER_EMAILS = ('outcome-accepted', 'outcome-accept-w-revision', 'outcome-reject-w-encouragement')
@@ -116,8 +118,8 @@ class OutcomeAPI(restful.Resource):
         req_parser.add_argument('user_id', type=int, required=True)
         req_parser.add_argument('outcome', type=str, required=True)
         req_parser.add_argument('response_id', type=int, required=False)
-        # Whether to email the person; unset, only rejections and waitlisting
-        # are. A paper that already had this decision is not emailed again.
+        # Whether to email the person; unset, the paper's form decides. A
+        # paper that already had this decision is not emailed again.
         req_parser.add_argument('notify', type=inputs.boolean, required=False)
         args = req_parser.parse_args()
 
@@ -136,14 +138,18 @@ class OutcomeAPI(restful.Resource):
             status = Status[args['outcome']]
         except KeyError:
             return errors.OUTCOME_STATUS_NOT_VALID
+        # "In review" is the state before a decision, so it is never recorded.
+        if status == Status.REVIEW:
+            return errors.OUTCOME_STATUS_NOT_VALID
 
         response = None
+        option = None
         if args['response_id'] is not None:
             response = _response_for_outcome(args['response_id'], args['user_id'], event_id, to_decide=True)
             if response is None:
                 return errors.OUTCOME_RESPONSE_NOT_VALID
-            options = decision_options(response.form)
-            if options is not None and status.name not in options:
+            option = decision_option(response.form, status.name)
+            if option is None:
                 return errors.OUTCOME_NOT_OFFERED
 
         try:
@@ -171,7 +177,7 @@ class OutcomeAPI(restful.Resource):
 
             notify = args['notify']
             if notify is None:
-                notify = status in EMAILED_BY_DEFAULT
+                notify = option['notify'] if option is not None else status in EMAILED_BY_DEFAULT
             email_type = DECISION_EMAILS.get(status)
             if notify and email_type and not unchanged:
                 context = {'paper': response} if email_type in PAPER_EMAILS else None

@@ -274,16 +274,6 @@ class EventStatus extends Component {
         ),
         shortText: this.props.t("Rejected with Encouragement to Resubmit"),
       };
-    } else if (event.status.outcome_status === "REVIEW") {
-      return {
-        title: this.props.t("In Review"),
-        titleClass: "text-warning",
-        longText: this.props.t(
-          "Your submission to {{event}} is in review. We will get back to you as soon as a decision has been made.",
-          { event: event.name }
-        ),
-        shortText: this.props.t("In Review"),
-      };
     } else {
       return this.unknownStatus("outcome status", event.status.outcome_status);
     }

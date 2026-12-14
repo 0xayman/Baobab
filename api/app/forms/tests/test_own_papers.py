@@ -2,6 +2,7 @@
 import json
 
 from app import db
+from app.forms.decision_options import option
 from app.forms.models import Form, FormResponse, FormResponseTag
 from app.forms.tests.test_new_form_system import NewFormSystemTestCase
 from app.outbox.models import OutboxMessage
@@ -18,6 +19,8 @@ class OwnPaperTest(NewFormSystemTestCase):
         self.add_event_role('review-manager', second_manager.id, self.event_id)
         self.manager_id = manager.id
         self.tag_id = self.add_tag(event_id=self.event_id).id
+        self.app_form.settings = {'decision_options': [option('REJECTED', final=True)]}
+        db.session.commit()
 
         # The manager and an ordinary applicant each have a paper, and the
         # reviewer is assigned to both.

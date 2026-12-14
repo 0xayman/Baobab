@@ -19,6 +19,7 @@ import click
 
 from app import app, db
 from app.events.models import Event, EventRole, EventType
+from app.forms.decision_options import option
 from app.forms.notifications import EVENT_ROLES
 from app.forms.models import Form, FormAnswer, FormQuestion, FormQuestionTranslation, FormResponse, FormResponseVersion
 from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY
@@ -130,7 +131,7 @@ PAPERS = {
             'keywords': 'credit scoring, mobile money, graph features',
         }),
     ]]),
-    'author3': (Status.REVIEW, [[
+    'author3': (None, [[
         (25, {
             REVIEW_IDENTIFIER_KEY: 'Mapping flood risk from satellite images',
             'abstract': 'A first study of flood mapping in the Niger delta from optical images.',
@@ -271,7 +272,10 @@ def _decision_options(paper_form):
     """The paper form offers JAISD's four decisions, and a submitted paper is
     locked until a revision decision or acceptance reopens it."""
     paper_form.settings = dict(paper_form.settings or {}, decision_options=[
-        'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'],
+        option('ACCEPTED', notify=True, final=True),
+        option('ACCEPT_W_REVISION', notify=True),
+        option('REJECT_W_ENCOURAGEMENT', notify=True),
+        option('REJECTED', notify=True, final=True)],
         lock_until_revision=['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'ACCEPTED'])
 
 

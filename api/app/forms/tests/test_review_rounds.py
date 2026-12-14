@@ -5,11 +5,19 @@ import json
 from app import db
 from app.forms import settings_registry
 from app.forms import system as form_system
+from app.forms.decision_options import DECISIONS, option
 from app.forms.models import (
     Form, FormTranslation, FormSection, FormQuestion, FormQuestionTranslation,
     FormResponse
 )
 from app.utils.testing import ApiTestCase
+
+
+# Every decision is offered. Accepted and rejected end a paper's review, and
+# the author is emailed by default when rejected or waitlisted.
+DECISION_OPTIONS = [option(status, notify=status in ('REJECTED', 'WAITLIST'),
+                           final=status in ('ACCEPTED', 'REJECTED'))
+                    for status in DECISIONS]
 
 
 class ReviewRoundsTestCase(ApiTestCase):
@@ -31,7 +39,8 @@ class ReviewRoundsTestCase(ApiTestCase):
         self.add_email_template('application-submitted')
 
         paper_form = Form(event_id=self.event_id, created_by_user_id=admin.id,
-                          form_type='application', multiple_responses=True, is_open=True)
+                          form_type='application', multiple_responses=True, is_open=True,
+                          settings={'decision_options': DECISION_OPTIONS})
         db.session.add(paper_form)
         db.session.flush()
         db.session.add(FormTranslation(form_id=paper_form.id, language='en', name='Paper'))

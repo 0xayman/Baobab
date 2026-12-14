@@ -500,7 +500,6 @@
     "Important: Response Cannot Be Edited After Submission": "Important : la réponse ne peut pas être modifiée après la soumission",
     "In (any of)": "Parmi (l'une de)",
     "In Progress": "En cours",
-    "In Review": "En cours d’examen",
     "Inactive": "Inactif",
     "Inactive forms are hidden from users": "Les formulaires inactifs sont masqués aux utilisateurs",
     "Include Regions": "Inclure les régions",
@@ -670,7 +669,6 @@
     "No maximum": "Pas de maximum",
     "No minimum": "Pas de minimum",
     "No options yet. Add at least one option.": "Aucune option pour le moment. Ajoutez au moins une option.",
-    "No outcome options configured for this event type.": "Aucune option de résultat configurée pour ce type d'événement.",
     "No pending connection requests.": "Aucune demande de connexion en attente.",
     "No pending outgoing requests.": "Aucune demande envoyée en attente.",
     "No reported messages.": "Aucun message signalé.",
@@ -1329,7 +1327,6 @@
     "Your registration fee has been waived": "Vos frais d'inscription ont été dispensés.",
     "Your registration is pending payment confirmation": "Votre inscription est en attente de la confirmation du paiement",
     "Your submission to {{event}} has been accepted with minor revision. Please keep an eye out for further communication.": "Votre soumission à {{event}} a été acceptée avec une révision mineure. Veuillez rester attentif aux communications futures.",
-    "Your submission to {{event}} is in review. We will get back to you as soon as a decision has been made.": "Votre soumission à {{event}} est en cours d’examen. Nous vous répondrons dès qu’une décision aura été prise.",
     "Your submission to {{event}} was not accepted, but you are encouraged to revise and resubmit it.": "Votre soumission à {{event}} n’a pas été acceptée, mais nous vous encourageons à la réviser et à la soumettre à nouveau.",
     "account has been created, but before you can use it, we need to verify your email address. Please check your email (and spam folder) for a message containing a link to verify your email address.": "a été créé avec succès, pour l’activer, nous devons vérifier votre adresse mail. Veuillez vérifier votre boite mail (y compris le dossier de courrier indésirable) afin de trouver le message contenant le lien permettant de valider votre adresse mail.",
     "and applications are now closed.": "et les demandes sont désormais terminées.",
@@ -1923,7 +1920,6 @@
     "The email names the person who submitted, so reviewers would learn who wrote each paper or review.": "L'e-mail nomme la personne qui a soumis : les évaluateurs sauraient donc qui a écrit chaque article ou évaluation.",
     "Change decision": "Modifier la décision",
     "Decisions": "Décisions",
-    "The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.": "Les décisions que les éditeurs peuvent enregistrer sur une réponse. Si aucune n'est choisie, les décisions habituelles pour ce type d'événement sont proposées.",
     "New submission": "Nouvelle soumission",
     "Record this decision: {{decision}}": "Enregistrer cette décision : {{decision}}",
     "Notify the applicant by email": "Informer le candidat par e-mail",
@@ -2035,5 +2031,9 @@
     "Please add fewer people": "Veuillez ajouter moins de personnes",
     "One of the selected people no longer has an account": "L'une des personnes sélectionnées n'a plus de compte",
     "One of the selected people has changed their name. Remove them and add them again.": "L'une des personnes sélectionnées a changé de nom. Retirez-la et ajoutez-la à nouveau.",
-    "This is your own submission. Another review manager or an event admin handles its review.": "Il s’agit de votre propre soumission. Son évaluation est prise en charge par un autre gestionnaire des évaluations ou par un administrateur de l’événement."
+    "This is your own submission. Another review manager or an event admin handles its review.": "Il s’agit de votre propre soumission. Son évaluation est prise en charge par un autre gestionnaire des évaluations ou par un administrateur de l’événement.",
+    "This form offers no decisions. Add them under Decisions in the form settings.": "Ce formulaire ne propose aucune décision. Ajoutez-en dans la section Décisions des paramètres du formulaire.",
+    "The decisions that can be recorded on a response, and what recording each one does. With none chosen, no decision can be recorded.": "Les décisions qui peuvent être enregistrées pour une réponse, et l’effet de chacune. Si aucune n’est choisie, aucune décision ne peut être enregistrée.",
+    "Email the applicant by default": "Envoyer un e-mail au candidat par défaut",
+    "Ends the review": "Met fin à l’évaluation"
 }
