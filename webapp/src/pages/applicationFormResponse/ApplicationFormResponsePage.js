@@ -94,9 +94,17 @@ class ApplicationFormResponsePage extends Component {
     return this.props.responseId || (this.props.match && this.props.match.params.responseId);
   }
 
+  // A review manager takes no part in the review of their own paper; the API
+  // refuses them its tags, reviewers and decision. Event admins are not held
+  // to this.
+  isOwnPaper = (response) => {
+    const { user, event } = this.props;
+    return !!(user && response && response.user_id === user.id && !isEventAdmin(user, event));
+  };
+
   loadAdminData = (response) => {
     const { event } = this.props;
-    if (!event || !response) return;
+    if (!event || !response || this.isOwnPaper(response)) return;
     const formId = this.getFormId();
     const responseId = response.id;
 
@@ -522,6 +530,14 @@ class ApplicationFormResponsePage extends Component {
 
   renderAdminContent = (response, form, reloadData) => {
     const { t } = this.props;
+
+    if (this.isOwnPaper(response)) {
+      return (
+        <div className="bg-white rounded-2xl shadow-sm border border-border p-5 text-sm text-muted-foreground">
+          {t('This is your own submission. Another review manager or an event admin handles its review.')}
+        </div>
+      );
+    }
 
     return (
       <>

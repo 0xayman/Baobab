@@ -59,9 +59,10 @@ def _name(p):
 
 
 class ReviewDashboard:
-    """Every review and application of `review_form`, as plain dicts."""
+    """Every review and application of `review_form`, as plain dicts, without
+    the applications of `exclude_owner_id` and their reviews."""
 
-    def __init__(self, review_form, language):
+    def __init__(self, review_form, language, exclude_owner_id=None):
         self.review_form = review_form
         self.language = language
         self.num_reviews_required = form_system.review_setting(review_form, 'num_reviews_required')
@@ -96,6 +97,10 @@ class ReviewDashboard:
             applications = {a.id: a for a in db.session.query(FormResponse)
                             .options(joinedload(FormResponse.user))
                             .filter(FormResponse.id.in_(application_ids))}
+        if exclude_owner_id is not None:
+            excluded = {i for i, a in applications.items() if a.user_id == exclude_owner_id}
+            self._reviews = [r for r in self._reviews if r.linked_response_id not in excluded]
+            submitted_ids = [i for i in submitted_ids if i not in excluded]
         if review_rounds.rounds_enabled(review_form):
             # Reviews of earlier versions are history: they don't count
             # towards the current round's figures.

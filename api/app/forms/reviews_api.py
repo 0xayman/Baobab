@@ -14,6 +14,7 @@ from flask import g, request
 
 from app import db, LOGGER
 from app.forms import system as form_system
+from app.forms import own_papers
 from app.forms import review_rounds
 from app.forms.api import serialize_form, serialize_response, _error
 from app.forms.review_dashboard import DEFAULT_PAGE_SIZE, ReviewDashboard, paginate
@@ -236,7 +237,8 @@ def _dashboard(form_id, event_id):
     review_form = _review_form_for_event(form_id, event_id)
     if review_form is None:
         return None
-    return ReviewDashboard(review_form, _language())
+    return ReviewDashboard(review_form, _language(),
+                           exclude_owner_id=own_papers.restricted_owner_id(event_id))
 
 
 def _page_args():

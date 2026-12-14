@@ -4,6 +4,7 @@ import flask_restful as restful
 from flask import g, request
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.forms import own_papers
 from app.forms import system as form_system
 from app.forms.decision_options import decision_options
 from app.forms.models import FormResponse
@@ -127,6 +128,9 @@ class OutcomeAPI(restful.Resource):
         user = user_repository.get_by_id(args['user_id'])
         if not user:
             return errors.USER_NOT_FOUND
+
+        if args['user_id'] == own_papers.restricted_owner_id(event_id):
+            return own_papers.OWN_PAPER
 
         try:
             status = Status[args['outcome']]

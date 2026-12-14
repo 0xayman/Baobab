@@ -2034,5 +2034,6 @@
     "Please add more people": "Veuillez ajouter davantage de personnes",
     "Please add fewer people": "Veuillez ajouter moins de personnes",
     "One of the selected people no longer has an account": "L'une des personnes sélectionnées n'a plus de compte",
-    "One of the selected people has changed their name. Remove them and add them again.": "L'une des personnes sélectionnées a changé de nom. Retirez-la et ajoutez-la à nouveau."
+    "One of the selected people has changed their name. Remove them and add them again.": "L'une des personnes sélectionnées a changé de nom. Retirez-la et ajoutez-la à nouveau.",
+    "This is your own submission. Another review manager or an event admin handles its review.": "Il s’agit de votre propre soumission. Son évaluation est prise en charge par un autre gestionnaire des évaluations ou par un administrateur de l’événement."
 }

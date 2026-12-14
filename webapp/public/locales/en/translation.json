@@ -2035,5 +2035,6 @@
     "Please add more people": "Please add more people",
     "Please add fewer people": "Please add fewer people",
     "One of the selected people no longer has an account": "One of the selected people no longer has an account",
-    "One of the selected people has changed their name. Remove them and add them again.": "One of the selected people has changed their name. Remove them and add them again."
+    "One of the selected people has changed their name. Remove them and add them again.": "One of the selected people has changed their name. Remove them and add them again.",
+    "This is your own submission. Another review manager or an event admin handles its review.": "This is your own submission. Another review manager or an event admin handles its review."
 }

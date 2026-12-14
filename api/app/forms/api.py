@@ -22,6 +22,7 @@ from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
+from app.forms import own_papers
 from app.forms import settings_registry
 from app.forms import versions as form_versions
 from app.forms import shared_reviews
@@ -1561,9 +1562,10 @@ class FormResponseWithdrawAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
-def _filtered_admin_response_query(form_id, args):
+def _filtered_admin_response_query(form_id, args, hide_reviews_of=None):
     """FormResponse+AppUser query with the admin list/export filters
-    (is_submitted, is_withdrawn, user_id, email, name) applied."""
+    (is_submitted, is_withdrawn, user_id, email, name) applied. The reviews of
+    `hide_reviews_of`'s papers are left out (see app.forms.own_papers)."""
     is_submitted = args.get('is_submitted')
     is_withdrawn = args.get('is_withdrawn')
     user_id = args.get('user_id')
@@ -1594,6 +1596,7 @@ def _filtered_admin_response_query(form_id, args):
             )
         )
 
+    query = own_papers.without_reviews_of(query, hide_reviews_of)
     return query.order_by(FormResponse.started_timestamp.desc())
 
 
@@ -1624,7 +1627,8 @@ class FormResponseListAdminAPI(restful.Resource):
             except ValueError:
                 return errors.INVALID_INPUT_MALFORMED_PAGINATION
 
-            query = _filtered_admin_response_query(form_id, request.args)
+            query = _filtered_admin_response_query(
+                form_id, request.args, hide_reviews_of=own_papers.restricted_owner_id(event_id))
 
             # Paginate
             paginated = query.paginate(page=page, per_page=per_page, error_out=False)
@@ -1819,7 +1823,8 @@ class FormResponseExportAPI(restful.Resource):
 
             language = form.event.resolve_language(request.args.get('language'))
 
-            rows = _filtered_admin_response_query(form_id, request.args).all()
+            rows = _filtered_admin_response_query(
+                form_id, request.args, hide_reviews_of=own_papers.restricted_owner_id(event_id)).all()
             response_ids = [response.id for response, _ in rows]
 
             answers_by_response = {}
@@ -1914,7 +1919,9 @@ class FormResponseDetailAdminAPI(restful.Resource):
                 return _error('Response not found', 404)
             
             response, user = result
-            
+            if own_papers.is_own_paper(response.linked_response, event_id):
+                return own_papers.OWN_PAPER
+
             # Serialize with full details including linked response
             response_data = serialize_response_with_linked(response)
             
@@ -2291,20 +2298,23 @@ class FormReviewAssignmentAPI(restful.Resource):
             if not review_form:
                 return errors.FORM_NOT_FOUND
 
-            rows = review_rounds.current_round(
-                db.session.query(
-                    AppUser,
-                    db.func.count(FormResponse.id).label('reviews_allocated'),
-                    db.func.sum(
-                        db.case([(FormResponse.is_submitted == True, 1)], else_=0)
-                    ).label('reviews_completed')
-                )
-                .join(FormResponse, FormResponse.user_id == AppUser.id)
-                .filter(
-                    FormResponse.form_id == form_id,
-                    FormResponse.is_withdrawn == False
+            rows = own_papers.without_reviews_of(
+                review_rounds.current_round(
+                    db.session.query(
+                        AppUser,
+                        db.func.count(FormResponse.id).label('reviews_allocated'),
+                        db.func.sum(
+                            db.case([(FormResponse.is_submitted == True, 1)], else_=0)
+                        ).label('reviews_completed')
+                    )
+                    .join(FormResponse, FormResponse.user_id == AppUser.id)
+                    .filter(
+                        FormResponse.form_id == form_id,
+                        FormResponse.is_withdrawn == False
+                    ),
+                    review_form
                 ),
-                review_form
+                own_papers.restricted_owner_id(event_id)
             ).group_by(AppUser.id).all()
 
             # Reviewers with nothing assigned yet have no review responses to
@@ -2416,7 +2426,10 @@ class FormReviewAssignmentAPI(restful.Resource):
                 candidate_app_responses = filtered
 
             closed_ids = review_rounds.closed_application_ids(review_form)
-            candidate_app_responses = [r for r in candidate_app_responses if r.id not in closed_ids]
+            # A review manager's own papers are assigned by someone else.
+            own_id = own_papers.restricted_owner_id(event_id)
+            candidate_app_responses = [r for r in candidate_app_responses
+                                       if r.id not in closed_ids and r.user_id != own_id]
 
             # Responses already at the required reviewer count
             fully_assigned_ids = set(
@@ -2507,16 +2520,16 @@ class FormReviewAssignmentAPI(restful.Resource):
                 return errors.USER_NOT_FOUND
 
             # Unstarted = not submitted and has no answers
-            unstarted = (
+            unstarted = own_papers.without_reviews_of(
                 db.session.query(FormResponse)
                 .filter(
                     FormResponse.form_id == form_id,
                     FormResponse.user_id == reviewer.id,
                     FormResponse.is_submitted == False,
                     FormResponse.is_withdrawn == False
-                )
-                .all()
-            )
+                ),
+                own_papers.restricted_owner_id(event_id)
+            ).all()
             unstarted = [r for r in unstarted if len(r.answers) == 0]
 
             # Apply tag filter: only remove assignments whose linked response has all selected tags
@@ -2574,6 +2587,8 @@ class FormResponseTagAPI(restful.Resource):
                 return errors.OBJECT_NOT_FOUND
             if not can_view_form_responses(form_response.form):
                 return errors.FORBIDDEN
+            if own_papers.is_own_paper(form_response, event_id):
+                return own_papers.OWN_PAPER
 
             tag = tag_repository.get_by_id(tag_id)
             if not tag:
@@ -2620,6 +2635,8 @@ class FormResponseTagAPI(restful.Resource):
                 return errors.OBJECT_NOT_FOUND
             if not can_view_form_responses(form_response.form):
                 return errors.FORBIDDEN
+            if own_papers.is_own_paper(form_response, event_id):
+                return own_papers.OWN_PAPER
 
             frt = db.session.query(FormResponseTag).filter_by(
                 form_response_id=response_id, tag_id=tag_id
@@ -2698,6 +2715,8 @@ class FormResponseReviewsAdminAPI(restful.Resource):
     def get(self, form_id, response_id, event_id):
         """List all review assignments (reviewer + status) for an application response."""
         try:
+            if own_papers.is_own_paper(_get_response_for_event(response_id, form_id, event_id), event_id):
+                return own_papers.OWN_PAPER
             review_form = self._get_review_form(form_id, event_id)
             if not review_form:
                 return [], 200
@@ -2764,6 +2783,8 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             application = _get_response_for_event(response_id, form_id, event_id)
             if not application:
                 return errors.OBJECT_NOT_FOUND
+            if own_papers.is_own_paper(application, event_id):
+                return own_papers.OWN_PAPER
             if application.user_id == reviewer.id:
                 return _error('Applicants cannot review their own application', 400)
 
@@ -2817,6 +2838,8 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             reviewer_user_id = args.get('reviewer_user_id')
             if not reviewer_user_id:
                 return _error('reviewer_user_id is required', 400)
+            if own_papers.is_own_paper(_get_response_for_event(response_id, form_id, event_id), event_id):
+                return own_papers.OWN_PAPER
 
             review_form = self._get_review_form(form_id, event_id)
             if not review_form:
@@ -2865,7 +2888,8 @@ class FormReviewSummaryAPI(restful.Resource):
             parser.add_argument('tags[]', type=int, action='append', location='args')
             tag_ids = parser.parse_args()['tags[]'] or []
 
-            return {'reviews_unallocated': count_unallocated_reviews(review_form, tag_ids)}, 200
+            return {'reviews_unallocated': count_unallocated_reviews(
+                review_form, tag_ids, exclude_owner_id=own_papers.restricted_owner_id(event_id))}, 200
 
         except Exception as e:
             LOGGER.error('Error getting review summary for form {}: {}'.format(form_id, str(e)))
