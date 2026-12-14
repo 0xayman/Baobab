@@ -3,6 +3,7 @@ form's review_each_version setting on, each version gets its own round."""
 import json
 
 from app import db
+from app.forms import settings_registry
 from app.forms import system as form_system
 from app.forms.models import (
     Form, FormTranslation, FormSection, FormQuestion, FormQuestionTranslation,
@@ -340,10 +341,11 @@ class ReviewRoundsOffTest(ReviewRoundsTestCase):
 class ReviewEachVersionSettingTest(ApiTestCase):
 
     def test_setting_must_be_a_boolean(self):
-        self.assertIsNone(form_system.validate_review_settings({'review_each_version': True}))
-        self.assertIsNone(form_system.validate_review_settings({'review_each_version': False}))
-        self.assertIsNone(form_system.validate_review_settings({}))
-        self.assertIsNotNone(form_system.validate_review_settings({'review_each_version': 'yes'}))
+        validate = settings_registry.validate_form_settings
+        self.assertIsNone(validate({'review_each_version': True}, 'review'))
+        self.assertIsNone(validate({'review_each_version': False}, 'review'))
+        self.assertIsNone(validate({}, 'review'))
+        self.assertIsNotNone(validate({'review_each_version': 'yes'}, 'review'))
 
     def test_setting_is_off_by_default(self):
-        self.assertFalse(form_system.REVIEW_SETTING_DEFAULTS['review_each_version'])
+        self.assertFalse(settings_registry.creation_defaults('review')['review_each_version'])

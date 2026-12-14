@@ -14,35 +14,12 @@ APPLICATION = 'application'
 REVIEW = 'review'
 REGISTRATION = 'registration'
 
-REVIEW_SETTING_DEFAULTS = {
-    'page_per_section': False,
-    'num_reviews_required': 3,
-    'num_optional_reviews': 0,
-    'drop_optional_question_id': None,
-    'drop_optional_agreement_values': None,
-    'review_each_version': False,
-}
-
-
-def validate_review_settings(settings):
-    """An error message if a review setting in `settings` is malformed, else None."""
-    if not isinstance(settings, dict):
-        return None
-    value = settings.get('num_reviews_required')
-    # bool is a subclass of int, so it has to be excluded explicitly.
-    if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
-        return 'settings.num_reviews_required must be a whole number of at least 1'
-    each_version = settings.get('review_each_version')
-    if each_version is not None and not isinstance(each_version, bool):
-        return 'settings.review_each_version must be true or false'
-    return None
-
-
 def review_setting(review_form, key):
     """A review form setting, falling back to the default it was created with."""
-    settings = review_form.settings or {}
-    value = settings.get(key)
-    return REVIEW_SETTING_DEFAULTS.get(key) if value is None else value
+    # Imported here because the registry imports the modules that define each
+    # setting, and those import this module.
+    from app.forms.settings_registry import form_setting
+    return form_setting(review_form, key)
 
 
 def _event(event_or_id):

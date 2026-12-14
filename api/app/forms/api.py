@@ -16,16 +16,14 @@ from app.forms.models import (
     DISPLAY_ONLY_QUESTION_TYPES, MULTI_VALUE_SEPARATOR
 )
 from app.forms.visibility import VisibilityEvaluator
-from app.forms.linked_display import validate_linked_display
 from app.forms.system import review_setting
 from app.forms.review_serializers import identifiers, review_status, serialize_review
 from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
+from app.forms import settings_registry
 from app.forms import versions as form_versions
-from app.forms import notifications as form_notifications
-from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
 from app.forms import after_first_submit
 from app.forms import version_files
@@ -54,25 +52,13 @@ from app.tags.repository import TagRepository as tag_repository
 from app.utils.language import translation_for, user_language_for_event
 
 
-def _settings_error(settings):
-    """An error message if form `settings` are malformed, else None."""
-    return (validate_linked_display(settings)
-            or form_system.validate_review_settings(settings)
-            or form_notifications.validate_notify_roles(settings)
-            or validate_decision_options(settings)
-            or revision_lock.validate_lock_until_revision(settings))
-
-
 def _question_settings_error(sections_data):
     """An error message if any question's settings in a structure update are
     malformed, else None."""
     for section_data in sections_data or []:
         for question_data in section_data.get('questions', []):
-            error = (shared_reviews.validate_question_settings(
-                         question_data.get('type'), question_data.get('settings'))
-                     or after_first_submit.validate_question_settings(question_data.get('settings'))
-                     or new_file_each_version.validate_question_settings(question_data.get('settings'))
-                     or after_decision.validate_question_settings(question_data.get('settings')))
+            error = settings_registry.validate_question_settings(
+                question_data.get('type'), question_data.get('settings'))
             if error:
                 return error
     return None
@@ -433,7 +419,7 @@ class FormListAPI(restful.Resource):
             linked_form_id = args.get('linked_form_id')
             if linked_form_id and not _linked_form_is_in_event(linked_form_id, event_id):
                 return _error('Linked form must belong to the same event', 400)
-            settings_error = _settings_error(args.get('settings'))
+            settings_error = settings_registry.validate_form_settings(args.get('settings'), form_type)
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -489,7 +475,7 @@ class FormAPI(restful.Resource):
         try:
             args = request.get_json()
 
-            settings_error = _settings_error(args.get('settings'))
+            settings_error = settings_registry.validate_form_settings(args.get('settings'), form.form_type)
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -625,7 +611,8 @@ class FormStructureAPI(restful.Resource):
                 args['linked_form_id'], form.event_id
             ):
                 return _error('Linked form must belong to the same event', 400)
-            settings_error = _settings_error(args.get('settings')) or _question_settings_error(args.get('sections'))
+            settings_error = (settings_registry.validate_form_settings(args.get('settings'), form.form_type)
+                              or _question_settings_error(args.get('sections')))
             if settings_error:
                 return _error(settings_error, 400)
 

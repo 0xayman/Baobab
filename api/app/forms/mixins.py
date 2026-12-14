@@ -6,7 +6,7 @@ from flask import g
 from app import db
 from app.forms.models import Form
 from app.forms import system as form_system
-from app.forms.system import REVIEW_SETTING_DEFAULTS
+from app.forms import settings_registry
 from app.utils import errors
 from app.utils.auth import get_user_from_request
 from app.users.repository import UserRepository as user_repository
@@ -97,20 +97,13 @@ def verify_form_readable(form, event_id):
 
 def apply_form_type_defaults(form, form_type, stage=None):
     """Apply role-specific defaults when creating a typed form."""
+    settings_registry.apply_creation_defaults(form, form_type)
+
     if form_type == 'application':
-        if form.settings is None:
-            form.settings = {}
-        if 'page_per_section' not in form.settings:
-            form.settings['page_per_section'] = True
         form.multiple_responses = False
         form.allow_edits = True
 
     elif form_type == 'review':
-        if form.settings is None:
-            form.settings = {}
-        for key, value in REVIEW_SETTING_DEFAULTS.items():
-            if key not in form.settings:
-                form.settings[key] = value
         form.multiple_responses = True
         form.allow_edits = True
         if stage is not None:
