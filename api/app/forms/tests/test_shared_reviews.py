@@ -101,14 +101,6 @@ class SharedReviewsTest(PaperDecisionTestCase):
         self._decide('ACCEPTED', self.paper_id)
         self.assertEqual(self._comments(), (200, []))
 
-    def test_a_decision_set_back_to_review_hides_the_reviews(self):
-        self.seed_static_data()
-        self._share_comments()
-        self._review('reviewer1@example.com', self.reviewer1_headers, 'Clear and useful.')
-        self._decide('ACCEPT_W_REVISION', self.paper_id)
-        self._decide('REVIEW', self.paper_id)
-        self.assertEqual(self._comments(), (200, []))
-
     def test_reviewer_numbers_count_every_submitted_review(self):
         self.seed_static_data()
         self._share_comments()

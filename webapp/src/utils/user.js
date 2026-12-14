@@ -105,9 +105,9 @@ export const isEventAdmin = (user, event) => {
     );
   };
 
-  // Submissions editors manage reviews, tags and decisions for the event's
+  // Review managers manage reviews, tags and decisions for the event's
   // papers without being event admins. Event admins count as one too.
-  export const isSubmissionsEditor = (user, event) => {
+  export const isReviewManager = (user, event) => {
     if (!user) {
       return false;
     }
@@ -116,7 +116,7 @@ export const isEventAdmin = (user, event) => {
       (user.roles &&
         user.roles.some(
           r =>
-            (r.role === "admin" || r.role === "submissions-editor") &&
+            (r.role === "admin" || r.role === "review-manager") &&
             event &&
             r.event_id === event.id
         ))

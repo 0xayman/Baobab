@@ -1,6 +1,7 @@
 """Decisions per paper: /api/v1/outcome with response_id, and papers whose
 decision closes them leaving the review queues and counts."""
 from app import db
+from app.forms.decision_options import option
 from app.forms.models import Form, FormResponse
 from app.forms.tests.test_review_rounds import ReviewRoundsTestCase
 from app.outcome.models import Outcome
@@ -148,8 +149,18 @@ class ClosedPapersTest(PaperDecisionTestCase):
         self.seed_static_data()
         self._decide('REJECTED', self.paper_id)
         self.assertEqual(self._unallocated(), 0)
-        self._decide('REVIEW', self.paper_id)
+        self._decide('REJECT_W_ENCOURAGEMENT', self.paper_id)
         self.assertEqual(self._unallocated(), 1)
+
+    def test_the_paper_form_says_which_decisions_close_a_paper(self):
+        self.seed_static_data()
+        form = db.session.query(Form).get(self.paper_form_id)
+        form.settings = {'decision_options': [option('ACCEPTED'), option('WAITLIST', final=True)]}
+        db.session.commit()
+        self._decide('ACCEPTED', self.paper_id)
+        self.assertEqual(self._unallocated(), 1)
+        self._decide('WAITLIST', self.paper_id)
+        self.assertEqual(self._unallocated(), 0)
 
     def test_the_editor_can_still_remove_a_reviewer_from_a_closed_paper(self):
         self.seed_static_data()

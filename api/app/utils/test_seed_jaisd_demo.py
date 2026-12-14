@@ -11,7 +11,7 @@ SEEDED_STATE = {
     # Three submitted papers with 2, 1 and 3 versions, one with 1, and a draft.
     'paper_versions': [0, 1, 1, 2, 3],
     'stored_versions': 7,
-    'decisions': ['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REVIEW'],
+    'decisions': ['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT'],
     # (version reviewed, submitted) for every review, across the four papers.
     'reviews': [(1, False), (1, True), (1, True), (1, True), (2, False), (2, False), (3, False)],
 }
@@ -57,7 +57,7 @@ class SeedJaisdDemoCommandTest(ApiTestCase):
                  for role, (email, _, _) in ACCOUNTS.items()}
         roles = {(r.user_id, r.role) for r in EventRole.query.filter_by(event_id=event.id)}
         self.assertEqual(roles, {(users['editor'].id, 'admin'),
-                                 (users['subeditor'].id, 'submissions-editor'),
+                                 (users['subeditor'].id, 'review-manager'),
                                  (users['reviewer'].id, 'reviewer'),
                                  (users['reviewer2'].id, 'reviewer')})
 

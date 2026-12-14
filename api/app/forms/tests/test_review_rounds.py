@@ -3,12 +3,21 @@ form's review_each_version setting on, each version gets its own round."""
 import json
 
 from app import db
+from app.forms import settings_registry
 from app.forms import system as form_system
+from app.forms.decision_options import DECISIONS, option
 from app.forms.models import (
     Form, FormTranslation, FormSection, FormQuestion, FormQuestionTranslation,
     FormResponse
 )
 from app.utils.testing import ApiTestCase
+
+
+# Every decision is offered. Accepted and rejected end a paper's review, and
+# the author is emailed by default when rejected or waitlisted.
+DECISION_OPTIONS = [option(status, notify=status in ('REJECTED', 'WAITLIST'),
+                           final=status in ('ACCEPTED', 'REJECTED'))
+                    for status in DECISIONS]
 
 
 class ReviewRoundsTestCase(ApiTestCase):
@@ -30,7 +39,8 @@ class ReviewRoundsTestCase(ApiTestCase):
         self.add_email_template('application-submitted')
 
         paper_form = Form(event_id=self.event_id, created_by_user_id=admin.id,
-                          form_type='application', multiple_responses=True, is_open=True)
+                          form_type='application', multiple_responses=True, is_open=True,
+                          settings={'decision_options': DECISION_OPTIONS})
         db.session.add(paper_form)
         db.session.flush()
         db.session.add(FormTranslation(form_id=paper_form.id, language='en', name='Paper'))
@@ -295,6 +305,67 @@ class ReviewRoundsOnTest(ReviewRoundsTestCase):
         self.assertIsNone(db.session.query(FormResponse).get(second))
 
 
+class ReviewStagesAndRoundsTest(ReviewRoundsTestCase):
+    """Stages are separate review forms, one of them active for the event;
+    rounds are the versions of a paper. A new version starts a round in the
+    stage that is active and leaves the stage where it is."""
+
+    def seed_static_data(self):
+        super().seed_static_data()
+        creator_id = db.session.query(Form).get(self.paper_form_id).created_by_user_id
+        second = Form(event_id=self.event_id, created_by_user_id=creator_id, form_type='review', stage=2,
+                      multiple_responses=True, linked_form_id=self.paper_form_id, is_open=True,
+                      settings={'num_reviews_required': 1, 'review_each_version': True})
+        db.session.add(second)
+        db.session.flush()
+        db.session.add(FormTranslation(form_id=second.id, language='en', name='Second review'))
+        db.session.add(FormSection(form_id=second.id, order=1))
+        form_system.set_active_review_stage(self.event_id, 1)
+        db.session.commit()
+        self.second_review_form_id = second.id
+
+    def _stage(self):
+        db.session.expire_all()
+        return form_system.get_active_review_form(self.event_id).stage
+
+    def _reviews(self, review_form_id):
+        db.session.expire_all()
+        return [(r.linked_response_version, r.form_id) for r in
+                db.session.query(FormResponse).filter_by(form_id=review_form_id).order_by(FormResponse.id)]
+
+    def test_a_resubmission_stays_in_the_active_stage(self):
+        self.seed_static_data()
+        status, data = self._assign()
+        self.assertEqual(status, 201, data)
+        self.assertEqual(self._reviews(self.review_form_id), [(1, self.review_form_id)])
+
+        form_system.set_active_review_stage(self.event_id, 2)
+        db.session.commit()
+        self.assertEqual(self._revise_paper('Second title'), 2)
+
+        # The paper's new version doesn't send the event back to stage 1.
+        self.assertEqual(self._stage(), 2)
+        status, data = self._assign()
+        self.assertEqual(status, 201, data)
+        self.assertEqual(self._reviews(self.second_review_form_id), [(2, self.second_review_form_id)])
+        # The first stage's review still covers the version it was written for.
+        self.assertEqual(self._reviews(self.review_form_id), [(1, self.review_form_id)])
+
+        # The paper's reviewers are those of the active stage, on its current version.
+        listed = self._reviews_of_paper()
+        self.assertEqual([(r['response_version'], r['is_current_version']) for r in listed], [(2, True)])
+
+    def test_each_stage_has_its_own_rounds(self):
+        self.seed_static_data()
+        self._assign()
+        self._revise_paper('Second title')
+        # Stage 1 is still active: the same reviewer gets a second round there.
+        status, data = self._assign()
+        self.assertEqual(status, 201, data)
+        self.assertEqual([version for version, _ in self._reviews(self.review_form_id)], [1, 2])
+        self.assertEqual(self._reviews(self.second_review_form_id), [])
+
+
 class ReviewRoundsOffTest(ReviewRoundsTestCase):
     """Without the setting, a new version changes nothing about reviewing."""
 
@@ -340,10 +411,11 @@ class ReviewRoundsOffTest(ReviewRoundsTestCase):
 class ReviewEachVersionSettingTest(ApiTestCase):
 
     def test_setting_must_be_a_boolean(self):
-        self.assertIsNone(form_system.validate_review_settings({'review_each_version': True}))
-        self.assertIsNone(form_system.validate_review_settings({'review_each_version': False}))
-        self.assertIsNone(form_system.validate_review_settings({}))
-        self.assertIsNotNone(form_system.validate_review_settings({'review_each_version': 'yes'}))
+        validate = settings_registry.validate_form_settings
+        self.assertIsNone(validate({'review_each_version': True}, 'review'))
+        self.assertIsNone(validate({'review_each_version': False}, 'review'))
+        self.assertIsNone(validate({}, 'review'))
+        self.assertIsNotNone(validate({'review_each_version': 'yes'}, 'review'))
 
     def test_setting_is_off_by_default(self):
-        self.assertFalse(form_system.REVIEW_SETTING_DEFAULTS['review_each_version'])
+        self.assertFalse(settings_registry.creation_defaults('review')['review_each_version'])

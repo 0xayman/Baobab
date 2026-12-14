@@ -1,26 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import VisibilityExpressionEditor from './VisibilityExpressionEditor';
 import { formServices } from '../../../services/form/form.service';
+import { DECISIONS } from '../utils/decisions';
 
-// Matches REVIEW_SETTING_DEFAULTS in api/app/forms/system.py, which applies
-// when the setting has never been saved.
+// Matches the num_reviews_required default in
+// api/app/forms/settings_registry.py, which applies when the setting has never
+// been saved.
 const DEFAULT_REVIEWS_REQUIRED = 3;
-
-// The decisions decision_options accepts (outcome status names). Labels are
-// translation keys.
-const DECISIONS = [
-  { value: 'ACCEPTED', label: 'Accept' },
-  { value: 'ACCEPT_W_REVISION', label: 'Accept with Minor Revision' },
-  { value: 'REJECT_W_ENCOURAGEMENT', label: 'Reject with Encouragement to Resubmit' },
-  { value: 'REJECTED', label: 'Reject' },
-  { value: 'WAITLIST', label: 'Waitlist' },
-];
 
 // The event roles notify_roles_on_submit accepts; matches EVENT_ROLES in
 // api/app/forms/notifications.py. Labels are translation keys.
 const NOTIFY_ROLES = [
   { role: 'admin', label: 'Event Admin' },
-  { role: 'submissions-editor', label: 'Submissions Editor' },
+  { role: 'review-manager', label: 'Review Manager' },
   { role: 'reviewer', label: 'Reviewer' },
   { role: 'form-viewer', label: 'Form Response Viewer' },
   { role: 'registration-admin', label: 'Registration Admin' },
@@ -178,25 +170,50 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
             <section className="mb-8">
               <h3 className={sectionHeadingCls}>{t('Decisions')}</h3>
               <p className="text-sm text-muted-foreground mb-3">
-                {t('The decisions editors can record on a response. With none chosen, the usual decisions for this type of event are offered.')}
+                {t('The decisions that can be recorded on a response, and what recording each one does. With none chosen, no decision can be recorded.')}
               </p>
-              <div className="grid grid-cols-1 gap-2">
+              <div className="grid grid-cols-1 gap-3">
                 {DECISIONS.map(({ value, label }) => {
-                  const selected = form.settings.decision_options || [];
+                  const options = form.settings.decision_options || [];
+                  const option = options.find(o => o.status === value);
+                  // Options stay in the order of DECISIONS however they are ticked.
+                  const save = (changed) => handleSettingsChange(
+                    'decision_options',
+                    DECISIONS
+                      .map(d => (d.value === value ? changed : options.find(o => o.status === d.value)))
+                      .filter(Boolean)
+                  );
                   return (
-                    <label key={value} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(value)}
-                        onChange={(e) => handleSettingsChange(
-                          'decision_options',
-                          e.target.checked
-                            ? DECISIONS.map(d => d.value).filter(v => v === value || selected.includes(v))
-                            : selected.filter(v => v !== value)
-                        )}
-                      />
-                      {t(label)}
-                    </label>
+                    <div key={value}>
+                      <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!option}
+                          onChange={(e) => save(e.target.checked ? { status: value, notify: true, final: false } : null)}
+                        />
+                        {t(label)}
+                      </label>
+                      {option && (
+                        <div className="ml-6 mt-1 flex flex-wrap gap-x-5 gap-y-1">
+                          <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!option.notify}
+                              onChange={(e) => save({ ...option, notify: e.target.checked })}
+                            />
+                            {t('Email the applicant by default')}
+                          </label>
+                          <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!option.final}
+                              onChange={(e) => save({ ...option, final: e.target.checked })}
+                            />
+                            {t('Ends the review')}
+                          </label>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>

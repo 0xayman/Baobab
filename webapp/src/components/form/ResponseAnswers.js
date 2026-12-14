@@ -50,6 +50,29 @@ export function AnswerValue({ question, answer, language, emptyText }) {
     return <span className="text-muted-foreground italic">{t('No files uploaded')}</span>;
   }
 
+  if (type === 'user-lookup') {
+    let people = null;
+    try { people = JSON.parse(value); } catch (_) { people = null; }
+    if (Array.isArray(people)) {
+      const lines = people
+        .filter(p => p && typeof p === 'object')
+        .map(p => {
+          const name = [p.firstname, p.lastname].filter(Boolean).join(' ');
+          if (typeof p.email !== 'string' || !p.email) return name;
+          return name ? `${name} (${p.email})` : p.email;
+        })
+        .filter(Boolean);
+      if (lines.length > 0) {
+        return (
+          <div className="space-y-1">
+            {lines.map((line, index) => <div key={index}>{line}</div>)}
+          </div>
+        );
+      }
+      return <span className="text-muted-foreground italic">{emptyText || t('No answer provided.')}</span>;
+    }
+  }
+
   // Option labels rather than stored values, Yes/No for checkboxes.
   const formatted = formatAnswerForDisplay(question, value, language, t);
   if (formatted !== null && formatted !== value) {
@@ -104,11 +127,23 @@ export function QuestionAnswers({ questions, answers, language = 'en', emptyText
   ));
 }
 
-/** Read-only rendering of a response's answers, grouped by the form's sections. */
-export default function ResponseAnswers({ form, answers, language = 'en' }) {
+/**
+ * Read-only rendering of a response's answers, grouped by the form's sections.
+ *
+ * `removedQuestions` are questions the answers refer to that the form no
+ * longer has. Those `form` doesn't list (a respondent's copy of the form
+ * leaves removed questions out) are shown in a group of their own.
+ */
+export default function ResponseAnswers({ form, answers, language = 'en', removedQuestions = [] }) {
+  const { t } = useTranslation();
+  const sections = answerSections(form, answers);
+  const listed = new Set(sections.flatMap(({ questions }) => questions.map(q => q.id)));
+  const answered = activeAnswersByQuestionId(answers);
+  const unlisted = removedQuestions.filter(q => !listed.has(q.id) && answered[q.id]);
+
   return (
     <div className="space-y-6 text-left">
-      {answerSections(form, answers).map(({ section, questions }) => {
+      {sections.map(({ section, questions }) => {
         const sectionName = localised(section.name, language);
         return (
           <section key={section.id} className="space-y-4">
@@ -119,6 +154,14 @@ export default function ResponseAnswers({ form, answers, language = 'en' }) {
           </section>
         );
       })}
+      {unlisted.length > 0 && (
+        <section className="space-y-4">
+          <h3 className="text-base font-bold text-foreground border-b border-border pb-2">
+            {t('No longer in the form')}
+          </h3>
+          <QuestionAnswers questions={unlisted} answers={answers} language={language} />
+        </section>
+      )}
     </div>
   );
 }

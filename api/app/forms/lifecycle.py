@@ -6,10 +6,12 @@ import json
 from app import db, LOGGER
 from app.email_template.service import queue_email
 from app.forms import notifications as form_notifications
+from app.forms import own_papers
 from app.forms import system as form_system
 from app.forms.models import (
     DependencyEvaluator, DISPLAY_ONLY_QUESTION_TYPES, MULTI_VALUE_SEPARATOR,
 )
+from app.forms.user_lookup import format_user_lookup_entries
 from app.invitedGuest.models import InvitedGuest
 from app.offer.models import Offer
 from app.utils.language import translation_for, user_language_for_event
@@ -54,6 +56,8 @@ def display_value(question, translation, value):
             return '\n'.join(f['name'] for f in json.loads(value))
         except (ValueError, TypeError, KeyError):
             return value
+    if question.type == 'user-lookup':
+        return format_user_lookup_entries(value, '\n')
     if translation.options:
         labels = {o['value']: o['label'] for o in translation.options}
         return MULTI_VALUE_SEPARATOR.join(labels.get(v, v) for v in value.split(MULTI_VALUE_SEPARATOR))
@@ -116,7 +120,13 @@ def _queue(email_type, user, event, context=None):
 def _notify_staff(response):
     """Email the event roles the form names in notify_roles_on_submit."""
     form = response.form
+    paper = response.linked_response
     for member in form_notifications.staff_to_notify(form, exclude_user_id=response.user_id):
+        # The email names who submitted. For a review, that is the reviewer,
+        # whom a review manager must not learn about their own paper.
+        if (paper is not None and paper.user_id == member.id
+                and own_papers.restricted_manager(member.id, form.event_id)):
+            continue
         _queue('response-submitted-staff', member, form.event, {'submission': response})
 
 

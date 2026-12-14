@@ -9,14 +9,12 @@ they were assigned. Reviews of earlier versions are kept as history.
 from sqlalchemy.orm import aliased
 
 from app import db
+from app.forms.decision_options import final_statuses
 from app.forms.models import FormResponse, FormResponseVersion
 from app.forms.system import review_setting
-from app.outcome.models import Outcome, Status
+from app.outcome.models import Outcome
 
 SETTING = 'review_each_version'
-
-# A paper whose decision is one of these needs no more reviews.
-CLOSING_DECISIONS = (Status.ACCEPTED, Status.REJECTED)
 
 
 def rounds_enabled(review_form):
@@ -62,9 +60,12 @@ def current_round(query, review_form, application=None):
 
 def closed_application_ids(review_form):
     """With rounds on, the applications of `review_form` whose decision (the
-    newest outcome linked to them) is accepted or rejected. They leave the
-    review queues and counts. Empty when rounds are off."""
+    newest outcome linked to them) is one their form marks final. They leave
+    the review queues and counts. Empty when rounds are off."""
     if not rounds_enabled(review_form) or not review_form.linked_form_id:
+        return set()
+    final = final_statuses(review_form.linked_form)
+    if not final:
         return set()
     rows = (db.session.query(Outcome.form_response_id, Outcome.status)
             .join(FormResponse, FormResponse.id == Outcome.form_response_id)
@@ -74,7 +75,7 @@ def closed_application_ids(review_form):
     decisions = {}
     for response_id, status in rows:
         decisions[response_id] = status
-    return {response_id for response_id, status in decisions.items() if status in CLOSING_DECISIONS}
+    return {response_id for response_id, status in decisions.items() if status.name in final}
 
 
 def without_closed(query, review_form, application):

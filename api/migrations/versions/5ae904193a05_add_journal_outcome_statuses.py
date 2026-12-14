@@ -1,4 +1,4 @@
-"""Add the journal decisions and "in review" to the outcome_status enum.
+"""Add the journal decisions to the outcome_status enum.
 
 Revision ID: 5ae904193a05
 Revises: 5b8e2d4c9a17
@@ -13,7 +13,7 @@ down_revision = '5b8e2d4c9a17'
 from alembic import op
 
 
-NEW_VALUES = ('ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REVIEW')
+NEW_VALUES = ('ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT')
 
 
 def upgrade():

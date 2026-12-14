@@ -23,9 +23,10 @@ def application_stats(app_form):
     }
 
 
-def count_unallocated_reviews(review_form, tag_ids=()):
+def count_unallocated_reviews(review_form, tag_ids=(), exclude_owner_id=None):
     """Reviews still to be assigned so that every submitted application
-    (with all of `tag_ids`, if given) has the required number of reviewers."""
+    (with all of `tag_ids`, if given) has the required number of reviewers.
+    `exclude_owner_id` leaves that user's applications out of the count."""
     if review_form is None or not review_form.linked_form_id:
         return 0
     num_reviews_required = review_setting(review_form, 'num_reviews_required')
@@ -41,7 +42,7 @@ def count_unallocated_reviews(review_form, tag_ids=()):
             if set(tag_ids) <= {rt.tag_id for rt in a.response_tags}
         ]
     closed = review_rounds.closed_application_ids(review_form)
-    applications = [a for a in applications if a.id not in closed]
+    applications = [a for a in applications if a.id not in closed and a.user_id != exclude_owner_id]
     application_ids = [a.id for a in applications]
     if not application_ids:
         return 0

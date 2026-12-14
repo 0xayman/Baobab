@@ -6,13 +6,13 @@ from flask import g
 from app import db
 from app.forms.models import Form
 from app.forms import system as form_system
-from app.forms.system import REVIEW_SETTING_DEFAULTS
+from app.forms import settings_registry
 from app.utils import errors
 from app.utils.auth import get_user_from_request
 from app.users.repository import UserRepository as user_repository
 
-# The forms a submissions editor may read and tag.
-SUBMISSIONS_EDITOR_FORM_TYPES = (form_system.APPLICATION, form_system.REVIEW)
+# The forms a review manager may read and tag.
+REVIEW_MANAGER_FORM_TYPES = (form_system.APPLICATION, form_system.REVIEW)
 
 
 def is_admin_of_form(form):
@@ -45,8 +45,8 @@ def can_view_form_responses(form):
         return False
     if user_info.is_form_response_viewer(form.event_id):
         return True
-    return (form.form_type in SUBMISSIONS_EDITOR_FORM_TYPES
-            and user_info.is_submissions_editor(form.event_id))
+    return (form.form_type in REVIEW_MANAGER_FORM_TYPES
+            and user_info.is_review_manager(form.event_id))
 
 
 def form_admin_required(func):
@@ -89,7 +89,7 @@ def verify_form_event(form, event_id):
 
 def verify_form_readable(form, event_id):
     """verify_form_event for the endpoints behind form_response_viewer_required.
-    That decorator admits submissions editors, who may read only some of the
+    That decorator admits review managers, who may read only some of the
     event's forms, so the caller's access to this particular form is checked
     as well."""
     return verify_form_event(form, event_id) and can_view_form_responses(form)
@@ -97,20 +97,13 @@ def verify_form_readable(form, event_id):
 
 def apply_form_type_defaults(form, form_type, stage=None):
     """Apply role-specific defaults when creating a typed form."""
+    settings_registry.apply_creation_defaults(form, form_type)
+
     if form_type == 'application':
-        if form.settings is None:
-            form.settings = {}
-        if 'page_per_section' not in form.settings:
-            form.settings['page_per_section'] = True
         form.multiple_responses = False
         form.allow_edits = True
 
     elif form_type == 'review':
-        if form.settings is None:
-            form.settings = {}
-        for key, value in REVIEW_SETTING_DEFAULTS.items():
-            if key not in form.settings:
-                form.settings[key] = value
         form.multiple_responses = True
         form.allow_edits = True
         if stage is not None:

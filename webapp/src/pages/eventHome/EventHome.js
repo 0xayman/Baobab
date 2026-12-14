@@ -42,14 +42,15 @@ import FormResponseDetail from "../formResponseDetail";
 import ApplicationFormResponsePage from "../applicationFormResponse";
 import FormConfigPage from "../formConfig";
 import FormResponsesPage from "../formResponses";
-import { isSubmissionsEditor } from "../../utils/user";
+import { isReviewManager } from "../../utils/user";
 import { withTranslation, useTranslation } from 'react-i18next';
 import { useInstall } from '../../context/InstallContext';
 import { isPushSupported, getNotificationPermission, registerPushSubscription } from '../../utils/push';
-import { EventAppProgramme, ProgrammeEditor, EventAppAnnouncements, AnnouncementDetail, AnnouncementsAdmin, MyTicket, CheckinConsole, BadgeExport, MyProfile, ViewMemberProfile, ProfileBrowser, ScanConnect, Connections, ConnectLanding, DiscussionSpaces, DiscussionBoard, DiscussionThread, NewDiscussionThread, DiscussionReportsAdmin } from '../eventApp';
+import { EventAppProgramme, ProgrammeEditor, EventAppAnnouncements, AnnouncementDetail, AnnouncementsAdmin, MyTicket, CheckinConsole, BadgeExport, MyProfile, ViewMemberProfile, ProfileBrowser, ScanConnect, Connections, ConnectLanding, DiscussionSpaces, DiscussionBoard, DiscussionThread, NewDiscussionThread, DiscussionReportsAdmin, ProfileReportsAdmin } from '../eventApp';
 import EventDashboard from '../eventDashboard';
 import ResourceLinksAdmin from '../resourceLinks';
 import { getEventLanguages } from '../../utils/eventLanguages';
+import { getFileURL } from '../../utils/files';
 import EventLanguageNotice from '../../components/EventLanguageNotice';
 
 function iconCls(icon) {
@@ -273,6 +274,9 @@ class EventInfo extends Component {
             <QuickTile to={`/${eventKey}/app/scan`}            icon="fas fa-qrcode"       label={t('Scan Badge')} />
             <QuickTile to={`/${eventKey}/event-app/programme`} icon="fas fa-calendar-alt" label={t('Programme')} />
             <QuickTile to={`/${eventKey}/event-app/discussion`} icon="fas fa-comments"      label={t('Discussion')} />
+            {event.venue_map_file_id && (
+              <QuickTile to={getFileURL(event.venue_map_file_id, 'inline')} icon="fas fa-map-marked-alt" label={t('Venue map')} external />
+            )}
             {appContentLoaded && links.map(link => {
               const cls = iconCls(link.icon);
               const isEmoji = link.icon && !cls;
@@ -850,8 +854,8 @@ class EventHome extends Component {
             const formId = parseInt(props.match.params.formId, 10);
             // Viewers get the plain read-only detail: the application page
             // carries the outcome, tags and reviewers panels for admins and
-            // submissions editors, and the status panel for admins.
-            if (event && event.application_form_id === formId && isSubmissionsEditor(this.props.user, event)) {
+            // review managers, and the status panel for admins.
+            if (event && event.application_form_id === formId && isReviewManager(this.props.user, event)) {
               return (
                 <ApplicationFormResponsePage
                   {...props}
@@ -986,6 +990,17 @@ class EventHome extends Component {
           path={`${match.path}/discussionReportsAdmin`}
           render={(props) => (
             <DiscussionReportsAdmin
+              {...props}
+              event={event}
+              user={this.props.user}
+            />
+          )}
+        />
+        <Route
+          exact
+          path={`${match.path}/profileReportsAdmin`}
+          render={(props) => (
+            <ProfileReportsAdmin
               {...props}
               event={event}
               user={this.props.user}

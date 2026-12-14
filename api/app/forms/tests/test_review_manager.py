@@ -1,4 +1,4 @@
-"""The submissions-editor event role: manage reviews, tags and decisions for an
+"""The review-manager event role: manage reviews, tags and decisions for an
 event's papers without being an event admin."""
 import json
 
@@ -9,7 +9,7 @@ from app.forms.models import (
 from app.utils.testing import ApiTestCase
 
 
-class SubmissionsEditorTest(ApiTestCase):
+class ReviewManagerTest(ApiTestCase):
 
     def seed_static_data(self):
         # Ids are held as plain integers: ORM instances are detached once the
@@ -23,12 +23,12 @@ class SubmissionsEditorTest(ApiTestCase):
         self.add_event_role('admin', self.admin_id, self.event_id)
 
         editor = self.add_user('editor@example.com', 'Sub', 'Editor', password='pw')
-        self.add_event_role('submissions-editor', editor.id, self.event_id)
+        self.add_event_role('review-manager', editor.id, self.event_id)
 
         other_event = self.add_event(key='OTHEREDITOR2025')
         self.other_event_id = other_event.id
         other_editor = self.add_user('othereditor@example.com', 'Other', 'Editor', password='pw')
-        self.add_event_role('submissions-editor', other_editor.id, self.other_event_id)
+        self.add_event_role('review-manager', other_editor.id, self.other_event_id)
 
         reviewer = self.add_user('reviewer@example.com', 'Rev', 'Iewer', password='pw')
         self.reviewer_id = reviewer.id
@@ -111,7 +111,7 @@ class SubmissionsEditorTest(ApiTestCase):
         )
 
     # ------------------------------------------------------------------
-    # What a submissions editor can do
+    # What a review manager can do
     # ------------------------------------------------------------------
 
     def test_editor_can_read_papers_and_reviews(self):
@@ -241,7 +241,7 @@ class SubmissionsEditorTest(ApiTestCase):
         self.assertEqual(json.loads(response.data)['status'], 'ACCEPT_W_REVISION')
 
     # ------------------------------------------------------------------
-    # What a submissions editor cannot do
+    # What a review manager cannot do
     # ------------------------------------------------------------------
 
     def test_editor_cannot_read_other_forms(self):

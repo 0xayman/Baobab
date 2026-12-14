@@ -15,9 +15,9 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
     def setUp(self):
         super().setUp()
         self.editor = self.add_user('editor@test.com', 'Sub', 'Editor')
-        self.add_event_role('submissions-editor', self.editor.id, self.event_id)
+        self.add_event_role('review-manager', self.editor.id, self.event_id)
         # An editor who is also an admin is emailed once.
-        self.add_event_role('submissions-editor', self.admin_id, self.event_id)
+        self.add_event_role('review-manager', self.admin_id, self.event_id)
         db.session.commit()
 
     def _set_roles(self, form_id, roles):
@@ -45,7 +45,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual([m.recipient for m in confirmations], ['applicant@test.com'])
 
     def test_chosen_roles_are_emailed_once_each(self):
-        self._set_roles(self.app_form_id, ['admin', 'submissions-editor'])
+        self._set_roles(self.app_form_id, ['admin', 'review-manager'])
         response_id = self._application(self.applicant_id, title='Flood maps', submitted=False)
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
 
@@ -56,7 +56,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertIn('form-responses/{}/{}'.format(self.app_form_id, response_id), emails[0].body_text)
 
     def test_resubmission_names_the_version(self):
-        self._set_roles(self.app_form_id, ['submissions-editor'])
+        self._set_roles(self.app_form_id, ['review-manager'])
         response_id = self._application(self.applicant_id, submitted=False)
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
         answer = db.session.query(FormAnswer).filter_by(
@@ -77,7 +77,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
                 .filter_by(channel='email', template_key='application-submitted').all())
 
     def test_submitting_twice_without_changes_emails_once(self):
-        self._set_roles(self.app_form_id, ['submissions-editor'])
+        self._set_roles(self.app_form_id, ['review-manager'])
         response_id = self._application(self.applicant_id, submitted=False)
         first, _ = self._submit(self.app_form_id, response_id, 'applicant@test.com')
         submitted_at = db.session.query(FormResponse).get(response_id).submitted_timestamp
@@ -92,7 +92,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual(db.session.query(FormResponse).get(response_id).submitted_timestamp, submitted_at)
 
     def test_an_unchanged_resubmit_after_a_decision_is_announced(self):
-        self._set_roles(self.app_form_id, ['submissions-editor'])
+        self._set_roles(self.app_form_id, ['review-manager'])
         response_id = self._application(self.applicant_id, submitted=False)
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
         paper = db.session.query(FormResponse).get(response_id)
@@ -109,7 +109,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual(len(self._confirmations()), 2)
 
     def test_resubmitting_after_a_withdrawal_is_announced(self):
-        self._set_roles(self.app_form_id, ['submissions-editor'])
+        self._set_roles(self.app_form_id, ['review-manager'])
         response_id = self._application(self.applicant_id, submitted=False)
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
         withdrawn, _ = self._json('post', '/api/v1/forms/{}/responses/{}/withdraw'.format(
@@ -121,7 +121,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual(len(self._editor_emails()), 2)
 
     def test_a_review_submitted_twice_emails_once(self):
-        self._set_roles(self.review_form_id, ['submissions-editor'])
+        self._set_roles(self.review_form_id, ['review-manager'])
         application_id = self._application(self.applicant_id, title='Flood maps')
         review_id = self._response(self.review_form_id, self.reviewer_id,
                                    {self.score_q_id: '4'}, linked_response_id=application_id)
@@ -153,7 +153,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertNotIn('Thank you for applying', second.body_text)
 
     def test_a_submitted_review_emails_the_review_forms_roles(self):
-        self._set_roles(self.review_form_id, ['submissions-editor'])
+        self._set_roles(self.review_form_id, ['review-manager'])
         application_id = self._application(self.applicant_id, title='Flood maps')
         review_id = self._response(self.review_form_id, self.reviewer_id,
                                    {self.score_q_id: '4'}, linked_response_id=application_id)
@@ -166,7 +166,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertIn('Flood maps', emails[0].body_text)
 
     def test_inactive_and_deleted_users_are_not_emailed(self):
-        self._set_roles(self.app_form_id, ['submissions-editor'])
+        self._set_roles(self.app_form_id, ['review-manager'])
         editor = db.session.query(AppUser).filter_by(email='editor@test.com').first()
         editor.active = False
         admin = db.session.query(AppUser).get(self.admin_id)
@@ -188,7 +188,7 @@ class NotifyRolesValidationTest(NewFormSystemTestCase):
     def test_validation(self):
         self.assertIsNone(validate_notify_roles({}))
         self.assertIsNone(validate_notify_roles({'notify_roles_on_submit': []}))
-        self.assertIsNone(validate_notify_roles({'notify_roles_on_submit': ['admin', 'submissions-editor']}))
+        self.assertIsNone(validate_notify_roles({'notify_roles_on_submit': ['admin', 'review-manager']}))
         self.assertIsNotNone(validate_notify_roles({'notify_roles_on_submit': 'admin'}))
         self.assertIsNotNone(validate_notify_roles({'notify_roles_on_submit': ['admin', 'editor']}))
         self.assertIsNotNone(validate_notify_roles({'notify_roles_on_submit': [1]}))
@@ -205,7 +205,7 @@ class NotifyRolesValidationTest(NewFormSystemTestCase):
                                  {'settings': {'notify_roles_on_submit': ['editor']}})
         self.assertEqual(response.status_code, 400)
         response, data = self._json('put', url, 'admin@test.com',
-                                    {'settings': {'notify_roles_on_submit': ['submissions-editor']}})
+                                    {'settings': {'notify_roles_on_submit': ['review-manager']}})
         self.assertEqual(response.status_code, 200, data)
         self.assertEqual(db.session.query(Form).get(self.app_form_id).settings['notify_roles_on_submit'],
-                         ['submissions-editor'])
+                         ['review-manager'])

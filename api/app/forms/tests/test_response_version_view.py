@@ -4,7 +4,7 @@ from datetime import datetime
 
 from app import db
 from app.forms.models import (
-    Form, FormSection, FormQuestion, FormResponse, FormResponseVersion
+    Form, FormSection, FormQuestion, FormQuestionTranslation, FormResponse, FormResponseVersion
 )
 from app.utils.testing import ApiTestCase
 
@@ -24,7 +24,7 @@ class FormResponseVersionViewTest(ApiTestCase):
         self.add_event_role('form-viewer', viewer.id, self.event_id)
 
         editor = self.add_user('editor@example.com', 'Sub', 'Editor', password='pw')
-        self.add_event_role('submissions-editor', editor.id, self.event_id)
+        self.add_event_role('review-manager', editor.id, self.event_id)
 
         author = self.add_user('author@example.com', 'Ada', 'Author', password='pw')
         self.author_id = author.id
@@ -103,7 +103,27 @@ class FormResponseVersionViewTest(ApiTestCase):
                          [{'question_id': self.question_id, 'value': 'First title'}])
         self.assertEqual(data[1]['submitted_timestamp'], '2026-11-01T00:00:00')
 
-    def test_admin_form_viewer_and_submissions_editor_read_versions(self):
+    def test_versions_carry_the_questions_removed_since(self):
+        self.seed_static_data()
+        db.session.add(FormQuestionTranslation(self.question_id, 'en', 'Title'))
+        db.session.commit()
+        _, data = self._versions('author')
+        self.assertEqual([v['removed_questions'] for v in data], [[], []])
+
+        # The structure editor removes a question by marking it inactive.
+        question = db.session.query(FormQuestion).get(self.question_id)
+        question.is_active = False
+        db.session.commit()
+
+        status, data = self._versions('author')
+        self.assertEqual(status, 200)
+        removed = {'id': self.question_id, 'type': 'short-text', 'is_active': False,
+                   'headline': {'en': 'Title'}, 'options': {'en': None}}
+        self.assertEqual([v['removed_questions'] for v in data], [[removed], [removed]])
+        # The answers themselves are as they were stored.
+        self.assertEqual(data[0]['answers'], [{'question_id': self.question_id, 'value': 'First title'}])
+
+    def test_admin_form_viewer_and_review_manager_read_versions(self):
         self.seed_static_data()
         for who in ('admin', 'viewer', 'editor'):
             status, data = self._versions(who)
@@ -122,7 +142,7 @@ class FormResponseVersionViewTest(ApiTestCase):
             status, _ = self._versions(who)
             self.assertEqual(status, 403, who)
 
-    def test_submissions_editor_cannot_read_other_forms_versions(self):
+    def test_review_manager_cannot_read_other_forms_versions(self):
         self.seed_static_data()
         status, _ = self._versions('editor', form_id=self.registration_form_id,
                                    response_id=self.registration_response_id)
@@ -132,7 +152,7 @@ class FormResponseVersionViewTest(ApiTestCase):
                                    response_id=self.registration_response_id)
         self.assertEqual(status, 200)
 
-    def test_submissions_editor_reads_review_versions(self):
+    def test_review_manager_reads_review_versions(self):
         self.seed_static_data()
         status, data = self._versions('editor', form_id=self.review_form_id,
                                       response_id=self.review_id)

@@ -1,6 +1,6 @@
 """The decision_options form setting and changing a paper's decision."""
 from app import db
-from app.forms.decision_options import validate_decision_options
+from app.forms.decision_options import decision_options, final_statuses, option, validate_decision_options
 from app.forms.models import Form
 from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 from app.outcome.models import Outcome
@@ -15,33 +15,75 @@ class DecisionOptionsTest(PaperDecisionTestCase):
         db.session.commit()
 
     def test_validation(self):
+        def error(options):
+            return validate_decision_options({'decision_options': options})
+
         self.assertIsNone(validate_decision_options({}))
-        self.assertIsNone(validate_decision_options({'decision_options': []}))
-        self.assertIsNone(validate_decision_options({'decision_options': ['ACCEPTED', 'ACCEPT_W_REVISION']}))
-        self.assertIsNotNone(validate_decision_options({'decision_options': 'ACCEPTED'}))
-        self.assertIsNotNone(validate_decision_options({'decision_options': ['MAYBE']}))
-        self.assertIsNotNone(validate_decision_options({'decision_options': ['REVIEW']}))
-        self.assertIsNotNone(validate_decision_options({'decision_options': [1]}))
+        self.assertIsNone(error([]))
+        self.assertIsNone(error([{'status': 'ACCEPTED'}]))
+        self.assertIsNone(error([option('ACCEPTED', final=True), option('ACCEPT_W_REVISION', notify=True)]))
+        self.assertIsNotNone(error('ACCEPTED'))
+        self.assertIsNotNone(error(['ACCEPTED']))
+        self.assertIsNotNone(error([{'status': 'MAYBE'}]))
+        self.assertIsNotNone(error([{'status': 'REVIEW'}]))
+        self.assertIsNotNone(error([{'notify': True}]))
+        self.assertIsNotNone(error([{'status': 'ACCEPTED', 'notify': 'yes'}]))
+        self.assertIsNotNone(error([{'status': 'ACCEPTED', 'final': 1}]))
+        self.assertIsNotNone(error([{'status': 'ACCEPTED', 'colour': 'green'}]))
+        self.assertIsNotNone(error([option('ACCEPTED'), option('ACCEPTED', final=True)]))
+
+    def test_options_read_back_complete_and_in_order(self):
+        self.seed_static_data()
+        form = db.session.query(Form).get(self.paper_form_id)
+        form.settings = {'decision_options': [{'status': 'REJECTED', 'final': True}, {'status': 'ACCEPTED'}]}
+        self.assertEqual(decision_options(form), [option('REJECTED', final=True), option('ACCEPTED')])
+        self.assertEqual(final_statuses(form), {'REJECTED'})
+        form.settings = None
+        self.assertEqual(decision_options(form), [])
 
     def test_form_update_rejects_unknown_decisions(self):
         self.seed_static_data()
         url = '/api/v1/forms/{}'.format(self.paper_form_id)
-        status, _ = self._json('put', url, self.admin_headers, {'settings': {'decision_options': ['MAYBE']}})
+        status, _ = self._json('put', url, self.admin_headers,
+                               {'settings': {'decision_options': [option('MAYBE')]}})
         self.assertEqual(status, 400)
         status, data = self._json('put', url, self.admin_headers,
-                                  {'settings': {'decision_options': ['ACCEPTED', 'REJECTED']}})
+                                  {'settings': {'decision_options': [option('ACCEPTED'), option('REJECTED')]}})
         self.assertEqual(status, 200, data)
 
     def test_only_offered_decisions_can_be_recorded_on_a_paper(self):
         self.seed_static_data()
-        self._set_options(['ACCEPTED', 'REJECTED'])
+        self._set_options([option('ACCEPTED'), option('REJECTED')])
         self.assertEqual(self._decide('WAITLIST', self.paper_id), 400)
         self.assertEqual(self._decide('ACCEPTED', self.paper_id), 201)
 
-    def test_without_the_setting_any_decision_can_be_recorded(self):
+    def test_a_form_without_options_offers_no_decision(self):
         self.seed_static_data()
-        self._set_options([])
-        self.assertEqual(self._decide('WAITLIST', self.paper_id), 201)
+        for options in ([], None):
+            self._set_options(options)
+            self.assertEqual(self._decide('ACCEPTED', self.paper_id), 400)
+        self.assertEqual(db.session.query(Outcome).count(), 0)
+
+    def test_a_decision_on_the_person_is_not_held_to_the_options(self):
+        self.seed_static_data()
+        self._set_options([option('ACCEPTED')])
+        self.assertEqual(self._decide('WAITLIST'), 201)
+
+    def test_in_review_cannot_be_recorded(self):
+        self.seed_static_data()
+        self.assertEqual(self._decide('REVIEW', self.paper_id), 400)
+        self.assertEqual(self._decide('REVIEW'), 400)
+
+    def test_the_option_says_whether_the_author_is_emailed(self):
+        self.seed_static_data()
+        self.add_email_template('outcome-rejected', subject='rejected')
+        self._set_options([option('REJECTED', notify=False), option('ACCEPT_W_REVISION', notify=True)])
+        self._decide('REJECTED', self.paper_id)
+        self.assertEqual(db.session.query(OutboxMessage).filter_by(subject='rejected').count(), 0)
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self.assertEqual(db.session.query(OutboxMessage).filter(
+            OutboxMessage.recipient == 'author@example.com',
+            OutboxMessage.subject.like('Your submission%')).count(), 1)
 
     def test_changing_a_decision_adds_an_outcome(self):
         self.seed_static_data()
@@ -55,7 +97,7 @@ class DecisionOptionsTest(PaperDecisionTestCase):
     def test_form_create_rejects_unknown_decisions(self):
         self.seed_static_data()
         status, _ = self._json('post', '/api/v1/forms?event_id={}'.format(self.event_id), self.admin_headers,
-                               {'name': {'en': 'Papers'}, 'settings': {'decision_options': ['REVIEW']}})
+                               {'name': {'en': 'Papers'}, 'settings': {'decision_options': [option('REVIEW')]}})
         self.assertEqual(status, 400)
 
     def test_rerecording_the_same_rejection_sends_one_email(self):

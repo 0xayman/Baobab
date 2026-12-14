@@ -14,6 +14,7 @@ from flask import g, request
 
 from app import db, LOGGER
 from app.forms import system as form_system
+from app.forms import own_papers
 from app.forms import review_rounds
 from app.forms.api import serialize_form, serialize_response, _error
 from app.forms.review_dashboard import DEFAULT_PAGE_SIZE, ReviewDashboard, paginate
@@ -22,7 +23,7 @@ from app.forms.models import Form, FormResponse
 from app.forms.review_serializers import identifiers, review_status
 from app.users.repository import UserRepository as user_repository
 from app.utils import errors
-from app.utils.auth import auth_required, event_admin_required, submissions_editor_required
+from app.utils.auth import auth_required, event_admin_required, review_manager_required
 from app.utils.language import translation_for
 
 NO_REVIEW_FORM = ({'message': 'Reviewing is not yet available for this event.'}, 404)
@@ -236,7 +237,8 @@ def _dashboard(form_id, event_id):
     review_form = _review_form_for_event(form_id, event_id)
     if review_form is None:
         return None
-    return ReviewDashboard(review_form, _language())
+    return ReviewDashboard(review_form, _language(),
+                           exclude_owner_id=own_papers.restricted_owner_id(event_id))
 
 
 def _page_args():
@@ -250,7 +252,7 @@ class ReviewDashboardAPI(restful.Resource):
     counts. The applications and reviews themselves are paginated by
     ReviewDashboardApplicationsAPI and ReviewDashboardReviewsAPI."""
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         try:
             dashboard = _dashboard(form_id, event_id)
@@ -278,7 +280,7 @@ class ReviewDashboardApplicationsAPI(restful.Resource):
     """One page of a review stage's submitted applications with their average
     scores, searched and sorted across all of them."""
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         try:
             dashboard = _dashboard(form_id, event_id)
@@ -300,7 +302,7 @@ class ReviewDashboardApplicationsAPI(restful.Resource):
 class ReviewDashboardReviewsAPI(restful.Resource):
     """One page of a review stage's reviews, with their answers."""
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         try:
             dashboard = _dashboard(form_id, event_id)
@@ -337,7 +339,7 @@ class ReviewFormStageAPI(restful.Resource):
             'stages': stages,
         }
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, event_id):
         return self._payload(event_id), 200
 

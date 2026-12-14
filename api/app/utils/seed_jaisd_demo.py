@@ -3,7 +3,7 @@ looking at the journal workflow by hand.
 
 Creates one JOURNAL event in the organisation served at `localhost`, with a
 paper submission form that allows several papers per author, a linked review
-form with review rounds on, an editor (event admin), a submissions editor,
+form with review rounds on, an editor (event admin), a review manager,
 two reviewers and four authors whose papers are in different states. Every
 account gets the password in BAOBAB_TEST_PASSWORD.
 
@@ -18,7 +18,9 @@ from datetime import datetime, timedelta
 import click
 
 from app import app, db
-from app.events.models import Event, EventType
+from app.events.models import Event, EventRole, EventType
+from app.forms.decision_options import option
+from app.forms.notifications import EVENT_ROLES
 from app.forms.models import Form, FormAnswer, FormQuestion, FormQuestionTranslation, FormResponse, FormResponseVersion
 from app.forms.review_serializers import REVIEW_IDENTIFIER_KEY
 from app.forms.versions import record_version
@@ -60,12 +62,18 @@ PAPER_QUESTIONS = [
     (MANUSCRIPT_KEY, 'file', 'Manuscript (PDF)', 'Manuscrit (PDF)', None,
      {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'new_file_each_version': True}),
     (LETTER_KEY, 'file', 'Letter to reviewers (PDF)', 'Lettre aux évaluateurs (PDF)', None,
-     {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'after_first_submit': True,
-      'after_decision': REVISION_DECISIONS, 'new_file_each_version': True}),
+     {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'new_file_each_version': True}),
     (SOURCES_KEY, 'file', 'Final source files (Word .docx or zipped LaTeX)',
      'Fichiers sources finaux (Word .docx ou LaTeX zippé)', None,
-     {'accepted_extensions': ['.docx', '.zip'], 'max_file_size_mb': 30, 'after_decision': ['ACCEPTED']}),
+     {'accepted_extensions': ['.docx', '.zip'], 'max_file_size_mb': 30}),
 ]
+
+# When the questions that aren't always asked appear, as visibility conditions
+# on the paper's latest decision.
+PAPER_VISIBILITY = {
+    LETTER_KEY: {'decision_in': REVISION_DECISIONS},
+    SOURCES_KEY: {'decision_in': ['ACCEPTED']},
+}
 
 # A "red flag" when an author ignores the submission rules (João, 23 Oct).
 KEYWORDS_RULE = {
@@ -129,7 +137,7 @@ PAPERS = {
             'keywords': 'credit scoring, mobile money, graph features',
         }),
     ]]),
-    'author3': (Status.REVIEW, [[
+    'author3': (None, [[
         (25, {
             REVIEW_IDENTIFIER_KEY: 'Mapping flood risk from satellite images',
             'abstract': 'A first study of flood mapping in the Niger delta from optical images.',
@@ -258,19 +266,22 @@ def _forms(event, created_by):
 
 
 def _notify_editors(paper_form, review_form):
-    """Admins and submissions editors are emailed when a paper is submitted,
-    and submissions editors when a review is."""
+    """Admins and review managers are emailed when a paper is submitted,
+    and review managers when a review is."""
     paper_form.settings = dict(paper_form.settings or {},
-                               notify_roles_on_submit=['admin', 'submissions-editor'])
+                               notify_roles_on_submit=['admin', 'review-manager'])
     review_form.settings = dict(review_form.settings or {},
-                                notify_roles_on_submit=['submissions-editor'])
+                                notify_roles_on_submit=['review-manager'])
 
 
 def _decision_options(paper_form):
     """The paper form offers JAISD's four decisions, and a submitted paper is
     locked until a revision decision or acceptance reopens it."""
     paper_form.settings = dict(paper_form.settings or {}, decision_options=[
-        'ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED'],
+        option('ACCEPTED', notify=True, final=True),
+        option('ACCEPT_W_REVISION', notify=True),
+        option('REJECT_W_ENCOURAGEMENT', notify=True),
+        option('REJECTED', notify=True, final=True)],
         lock_until_revision=['ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'ACCEPTED'])
 
 
@@ -281,7 +292,7 @@ def _add_question(form, spec):
     if any(q.key == key for q in form.questions):
         return
     question = FormQuestion(form.id, form.sections[0].id, len(form.questions) + 1, qtype,
-                            key=key, settings=settings)
+                            key=key, settings=settings, tag_expression=PAPER_VISIBILITY.get(key))
     db.session.add(question)
     db.session.flush()
     db.session.add(FormQuestionTranslation(question.id, 'en', en))
@@ -305,6 +316,7 @@ def _paper_files(paper_form):
         if settings:
             question.type = qtype
             question.settings = dict(settings)
+            question.tag_expression = PAPER_VISIBILITY.get(key)
             question.is_required = True
             for translation in question.translations:
                 translation.headline = en if translation.language == 'en' else fr
@@ -462,8 +474,12 @@ def seed_jaisd_demo(org_domain, reset):
     _limit_score(review_form)
     _paper_files(paper_form)
 
+    # A role the system doesn't check for grants nothing, so none is left on
+    # the demo journal.
+    EventRole.query.filter(EventRole.event_id == event.id,
+                           ~EventRole.role.in_(EVENT_ROLES)).delete(synchronize_session=False)
     _role(event, users['editor'], 'admin')
-    _role(event, users['subeditor'], 'submissions-editor')
+    _role(event, users['subeditor'], 'review-manager')
     _role(event, users['reviewer'], 'reviewer')
     _role(event, users['reviewer2'], 'reviewer')
 

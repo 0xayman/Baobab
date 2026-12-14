@@ -11,23 +11,6 @@ import moment from 'moment';
 import { formatUserName } from "../../utils/userName";
 import { isEventAdmin } from "../../utils/user";
 
-const OUTCOME_OPTIONS = {
-  JOURNAL: [
-    { value: 'ACCEPTED', label: 'Accept' },
-    { value: 'ACCEPT_W_REVISION', label: 'Accept with Minor Revision' },
-    { value: 'REJECT_W_ENCOURAGEMENT', label: 'Reject with Encouragement to Resubmit' },
-    { value: 'REJECTED', label: 'Reject' }
-  ],
-  CALL: [
-    { value: 'ACCEPTED', label: 'Accept' },
-    { value: 'REJECTED', label: 'Reject' }
-  ],
-  EVENT: [
-    { value: 'REJECTED', label: 'Reject' },
-    { value: 'WAITLIST', label: 'Waitlist' }
-  ]
-};
-
 // Button and badge wording for every decision a form can offer.
 const DECISION_LABELS = {
   ACCEPTED: 'Accept',
@@ -37,22 +20,15 @@ const DECISION_LABELS = {
   WAITLIST: 'Waitlist'
 };
 
-// Decisions that email the person unless the editor says otherwise, on forms
-// that don't set decision_options.
-const EMAILED_BY_DEFAULT = ['REJECTED', 'WAITLIST'];
-
-function hasDecisionOptions(form) {
-  const options = form && form.settings && form.settings.decision_options;
-  return !!(options && options.length > 0);
-}
-
-// The form's decision_options setting when it has one, else the event type's.
-function decisionOptions(form, eventType) {
-  const options = form && form.settings && form.settings.decision_options;
-  if (options && options.length > 0) {
-    return options.map(value => ({ value, label: DECISION_LABELS[value] || value }));
-  }
-  return OUTCOME_OPTIONS[eventType] || [];
+// The decisions the form offers, from its decision_options setting. Each says
+// whether the applicant is emailed unless the editor chooses otherwise.
+function decisionOptions(form) {
+  const options = (form && form.settings && form.settings.decision_options) || [];
+  return options.map(option => ({
+    value: option.status,
+    label: DECISION_LABELS[option.status] || option.status,
+    notify: !!option.notify
+  }));
 }
 
 function outcomeVariant(status) {
@@ -94,9 +70,17 @@ class ApplicationFormResponsePage extends Component {
     return this.props.responseId || (this.props.match && this.props.match.params.responseId);
   }
 
+  // A review manager takes no part in the review of their own paper; the API
+  // refuses them its tags, reviewers and decision. Event admins are not held
+  // to this.
+  isOwnPaper = (response) => {
+    const { user, event } = this.props;
+    return !!(user && response && response.user_id === user.id && !isEventAdmin(user, event));
+  };
+
   loadAdminData = (response) => {
     const { event } = this.props;
-    if (!event || !response) return;
+    if (!event || !response || this.isOwnPaper(response)) return;
     const formId = this.getFormId();
     const responseId = response.id;
 
@@ -151,11 +135,8 @@ class ApplicationFormResponsePage extends Component {
       });
   };
 
-  onChooseOutcome = (outcomeValue, form) => {
-    this.setState({
-      pendingDecision: outcomeValue,
-      notifyApplicant: hasDecisionOptions(form) || EMAILED_BY_DEFAULT.includes(outcomeValue)
-    });
+  onChooseOutcome = (option) => {
+    this.setState({ pendingDecision: option.value, notifyApplicant: option.notify });
   };
 
   onAssignOutcome = () => {
@@ -307,8 +288,7 @@ class ApplicationFormResponsePage extends Component {
   }
 
   renderOutcomePanel(response, form, t) {
-    const eventType = this.props.event && this.props.event.event_type;
-    const outcomeOptions = decisionOptions(form, eventType);
+    const outcomeOptions = decisionOptions(form);
     const { outcome, changingDecision, pendingDecision, notifyApplicant } = this.state;
     const decided = outcome && outcome.status && outcome.status !== 'REVIEW';
 
@@ -377,7 +357,7 @@ class ApplicationFormResponsePage extends Component {
             {outcomeOptions.filter(opt => !decided || opt.value !== outcome.status).map(opt => (
               <button
                 key={opt.value}
-                onClick={() => this.onChooseOutcome(opt.value, form)}
+                onClick={() => this.onChooseOutcome(opt)}
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border text-foreground hover:bg-surface-high transition-colors"
               >
                 {t(opt.label)}
@@ -394,7 +374,7 @@ class ApplicationFormResponsePage extends Component {
             )}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">{t('No outcome options configured for this event type.')}</p>
+          <p className="text-xs text-muted-foreground">{t('This form offers no decisions. Add them under Decisions in the form settings.')}</p>
         )}
       </div>
     );
@@ -522,6 +502,14 @@ class ApplicationFormResponsePage extends Component {
 
   renderAdminContent = (response, form, reloadData) => {
     const { t } = this.props;
+
+    if (this.isOwnPaper(response)) {
+      return (
+        <div className="bg-white rounded-2xl shadow-sm border border-border p-5 text-sm text-muted-foreground">
+          {t('This is your own submission. Another review manager or an event admin handles its review.')}
+        </div>
+      );
+    }
 
     return (
       <>

@@ -16,29 +16,28 @@ from app.forms.models import (
     DISPLAY_ONLY_QUESTION_TYPES, MULTI_VALUE_SEPARATOR
 )
 from app.forms.visibility import VisibilityEvaluator
-from app.forms.linked_display import validate_linked_display
 from app.forms.system import review_setting
 from app.forms.review_serializers import identifiers, review_status, serialize_review
 from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
+from app.forms import own_papers
+from app.forms import settings_registry
 from app.forms import versions as form_versions
-from app.forms import notifications as form_notifications
-from app.forms.decision_options import validate_decision_options
 from app.forms import shared_reviews
-from app.forms import after_first_submit
+from app.forms import response_state
 from app.forms import version_files
 from app.forms import new_file_each_version
-from app.forms import after_decision
 from app.forms import revision_lock
 from app.forms import review_rounds
+from app.forms import user_lookup
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
     form_admin_required, verify_form_event, verify_form_readable, is_admin_of_form,
     can_view_form_responses
 )
-from app.utils.auth import auth_required, event_admin_required, submissions_editor_required, form_response_viewer_required
+from app.utils.auth import auth_required, event_admin_required, review_manager_required, form_response_viewer_required
 from app.utils import errors
 from app import db, LOGGER
 from app.users.models import AppUser
@@ -53,25 +52,18 @@ from app.tags.repository import TagRepository as tag_repository
 from app.utils.language import translation_for, user_language_for_event
 
 
-def _settings_error(settings):
-    """An error message if form `settings` are malformed, else None."""
-    return (validate_linked_display(settings)
-            or form_system.validate_review_settings(settings)
-            or form_notifications.validate_notify_roles(settings)
-            or validate_decision_options(settings)
-            or revision_lock.validate_lock_until_revision(settings))
-
-
 def _question_settings_error(sections_data):
-    """An error message if any question's settings in a structure update are
-    malformed, else None."""
+    """An error message if any question's settings, or any section's or
+    question's visibility expression, in a structure update are malformed,
+    else None."""
     for section_data in sections_data or []:
+        error = response_state.expression_error(section_data.get('tag_expression'))
+        if error:
+            return error
         for question_data in section_data.get('questions', []):
-            error = (shared_reviews.validate_question_settings(
+            error = (settings_registry.validate_question_settings(
                          question_data.get('type'), question_data.get('settings'))
-                     or after_first_submit.validate_question_settings(question_data.get('settings'))
-                     or new_file_each_version.validate_question_settings(question_data.get('settings'))
-                     or after_decision.validate_question_settings(question_data.get('settings')))
+                     or response_state.expression_error(question_data.get('tag_expression')))
             if error:
                 return error
     return None
@@ -215,6 +207,9 @@ def serialize_form(form, language='en', include_inactive=False):
         'linked_form_id': form.linked_form_id,
         'sections': sections_data
     }
+
+
+EMAIL_SHAPE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
 
 def _error(message, status):
@@ -429,7 +424,7 @@ class FormListAPI(restful.Resource):
             linked_form_id = args.get('linked_form_id')
             if linked_form_id and not _linked_form_is_in_event(linked_form_id, event_id):
                 return _error('Linked form must belong to the same event', 400)
-            settings_error = _settings_error(args.get('settings'))
+            settings_error = settings_registry.validate_form_settings(args.get('settings'), form_type)
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -485,7 +480,7 @@ class FormAPI(restful.Resource):
         try:
             args = request.get_json()
 
-            settings_error = _settings_error(args.get('settings'))
+            settings_error = settings_registry.validate_form_settings(args.get('settings'), form.form_type)
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -586,7 +581,7 @@ class FormStructureAPI(restful.Resource):
             if not form:
                 return errors.FORM_NOT_FOUND
 
-            # Form-viewers and submissions editors read the structure to render
+            # Form-viewers and review managers read the structure to render
             # the responses they review, so they see it as admins do, inactive
             # questions included.
             is_admin = is_admin_of_form(form) or can_view_form_responses(form)
@@ -621,7 +616,8 @@ class FormStructureAPI(restful.Resource):
                 args['linked_form_id'], form.event_id
             ):
                 return _error('Linked form must belong to the same event', 400)
-            settings_error = _settings_error(args.get('settings')) or _question_settings_error(args.get('sections'))
+            settings_error = (settings_registry.validate_form_settings(args.get('settings'), form.form_type)
+                              or _question_settings_error(args.get('sections')))
             if settings_error:
                 return _error(settings_error, 400)
 
@@ -886,6 +882,75 @@ class FormStructureAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
+class FormQuestionUserLookupAPI(restful.Resource):
+    """Confirm that an exact email belongs to an account, for a user-lookup question."""
+
+    @auth_required
+    def post(self, form_id, question_id):
+        try:
+            form = db.session.query(Form).filter_by(id=form_id).first()
+            if not form:
+                return errors.FORM_NOT_FOUND
+            question = db.session.query(FormQuestion).filter_by(
+                id=question_id, form_id=form_id, is_active=True, type='user-lookup'
+            ).first()
+            if not question:
+                return _error('Question not found', 404)
+
+            user_id = g.current_user['id']
+            if not is_admin_of_form(form):
+                caller = user_repository.get_by_id(user_id)
+                if caller is None or caller.organisation_id != form.event.organisation_id:
+                    return errors.FORBIDDEN
+                if not form.is_active:
+                    return errors.FORM_NOT_FOUND
+                if not form.is_open:
+                    return errors.APPLICATIONS_CLOSED
+                if form.visibility_expression:
+                    if not VisibilityEvaluator.check_form_visibility(form, user_id, form.event_id):
+                        return _error('You do not have permission to access this form', 403)
+                if form.form_type == form_system.REVIEW:
+                    assignment = db.session.query(FormResponse).filter_by(
+                        form_id=form_id, user_id=user_id, is_withdrawn=False
+                    ).first()
+                    if assignment is None:
+                        return errors.FORBIDDEN
+                access_error = form_lifecycle.check_can_respond(form, user_id, creating=False)
+                if access_error:
+                    return access_error
+
+            args = request.get_json(silent=True) or {}
+            email = args.get('email')
+            email = email.strip() if isinstance(email, str) else ''
+            if not email or len(email) > 255 or not EMAIL_SHAPE.match(email):
+                return {'error': 'invalid_email'}, 400
+
+            if not user_lookup.try_record_attempt(user_id):
+                db.session.rollback()
+                return {
+                    'error': 'rate_limited',
+                    'message': 'Too many lookups. Please wait a while and try again.'
+                }, 429
+            db.session.commit()
+
+            match = user_lookup.resolve_lookup_user(email, form.event.organisation_id)
+            if match and match.id == user_id:
+                return {'error': 'self_not_allowed'}, 400
+            if not match:
+                return {'error': 'user_not_found'}, 404
+            return {
+                'user_id': match.id,
+                'firstname': match.firstname,
+                'lastname': match.lastname,
+            }, 200
+
+        except Exception as e:
+            LOGGER.error(f"Error looking up user for form {form_id}: {str(e)}")
+            LOGGER.error(traceback.format_exc())
+            db.session.rollback()
+            return errors.DB_NOT_AVAILABLE
+
+
 class FormResponseAPI(restful.Resource):
     """Form response management"""
     
@@ -1069,6 +1134,14 @@ class FormResponseAPI(restful.Resource):
                         )
                         db.session.add(new_answer)
 
+            if response.is_submitted and 'answers' in args:
+                db.session.flush()
+                db.session.expire(response, ['answers'])
+                validation_errors = FormResponseSubmitAPI.validate_response(form, response)
+                if validation_errors:
+                    db.session.rollback()
+                    return {'error': 'Validation failed', 'details': validation_errors}, 400
+
             db.session.commit()
             return _with_lock(response), 200
             
@@ -1126,11 +1199,11 @@ class FormResponseAPI(restful.Resource):
 
 def _with_lock(response, decision_status=False):
     """A response as its owner gets it back, saying whether it is locked and
-    (for the renderer's after_decision questions) its latest decision's
-    status. Pass decision_status when the caller has already looked it up."""
+    (for the renderer's decision conditions) its latest decision's status.
+    Pass decision_status when the caller has already looked it up."""
     data = serialize_response(response)
     data['locked'] = revision_lock.is_locked(response)
-    data['decision_status'] = (after_decision.latest_decision_status(response)
+    data['decision_status'] = (response_state.latest_decision_status(response)
                                if decision_status is False else decision_status)
     return data
 
@@ -1189,11 +1262,52 @@ class FormResponseSubmitAPI(restful.Resource):
             if access_error:
                 return access_error
 
-            # Server-side validation (backup to client validation)
             # Worked out before validation: a repeat of an unchanged submit
             # isn't asked for a new file, it just changes nothing.
             repeat = form_versions.is_repeat_submission(response)
 
+            validation_errors = self.validate_response(form, response, sending_version=not repeat)
+            if validation_errors:
+                return {
+                    'error': 'Validation failed',
+                    'details': validation_errors
+                }, 400
+
+            if repeat:
+                # A double click or a retry: there is nothing new to store, so
+                # nobody is emailed again and the lock and timestamp stay put.
+                return dict(_with_lock(response), unchanged=True), 200
+
+            # Submitting and withdrawing are mutually exclusive: resubmitting a
+            # withdrawn response puts it back in the running.
+            response.is_submitted = True
+            response.submitted_timestamp = datetime.now()
+            response.is_withdrawn = False
+            response.withdrawn_timestamp = None
+            form_versions.record_version(response, response.submitted_timestamp)
+            db.session.commit()
+
+            form_lifecycle.on_submitted(response)
+
+            return _with_lock(response), 200
+
+        except Exception as e:
+            LOGGER.error(f"Error submitting response {response_id}: {str(e)}")
+            LOGGER.error(traceback.format_exc())
+            db.session.rollback()
+            return errors.DB_NOT_AVAILABLE
+
+    @staticmethod
+    def validate_response(form, response, sending_version=False):
+        """The validation errors of `response` as it stands, empty when it is
+        valid. `sending_version` also applies what is only asked of a version
+        being sent in: a new file where the question asks for one, and an
+        answer to a required question whose visibility depends on the
+        response's submissions or decision. Saving an edit to a submitted
+        response doesn't send a version, so an author can save a revision
+        before it is complete."""
+        with db.session.no_autoflush:
+            # Server-side validation (backup to client validation)
             # Build answers dictionary for dependency evaluation
             answers_dict = {}
             for answer in response.answers:
@@ -1203,6 +1317,7 @@ class FormResponseSubmitAPI(restful.Resource):
             # Get user tags for tag-based visibility
             user_id = response.user_id
             user_tags = VisibilityEvaluator.get_user_tags_for_event(user_id, form.event_id)
+            state = response_state.ResponseState(response)
             
             validation_errors = []
             # A blank answer row is not an answer. Without this an unticked
@@ -1231,7 +1346,8 @@ class FormResponseSubmitAPI(restful.Resource):
                 if section_visible and section.tag_expression:
                     section_visible = VisibilityEvaluator.evaluate(
                         section.tag_expression,
-                        user_tags
+                        user_tags,
+                        state
                     )
                 
                 if not section_visible:
@@ -1253,13 +1369,9 @@ class FormResponseSubmitAPI(restful.Resource):
                     if question_visible and question.tag_expression:
                         question_visible = VisibilityEvaluator.evaluate(
                             question.tag_expression,
-                            user_tags
+                            user_tags,
+                            state
                         )
-
-                    if question_visible and after_first_submit.hidden_before_first_submit(question, response):
-                        question_visible = False
-                    if question_visible and after_decision.hidden_until_decision(question, response):
-                        question_visible = False
                     
                     if not question_visible:
                         continue
@@ -1271,6 +1383,10 @@ class FormResponseSubmitAPI(restful.Resource):
 
                     # Check if required question is missing an answer
                     if question.is_required and question.id not in answered_question_ids:
+                        if not sending_version and (
+                                response_state.uses_response_state(question.tag_expression)
+                                or response_state.uses_response_state(section.tag_expression)):
+                            continue
                         validation_errors.append({
                             'question_id': question.id,
                             'error': ValidationError.REQUIRED.value
@@ -1295,7 +1411,8 @@ class FormResponseSubmitAPI(restful.Resource):
                 if section and section.tag_expression:
                     section_visible = VisibilityEvaluator.evaluate(
                         section.tag_expression,
-                        user_tags
+                        user_tags,
+                        state
                     )
                     if not section_visible:
                         continue
@@ -1313,19 +1430,15 @@ class FormResponseSubmitAPI(restful.Resource):
                 if answer.question.tag_expression:
                     question_visible = VisibilityEvaluator.evaluate(
                         answer.question.tag_expression,
-                        user_tags
+                        user_tags,
+                        state
                     )
                     if not question_visible:
                         continue
-
-                if after_first_submit.hidden_before_first_submit(answer.question, response):
-                    continue
-                if after_decision.hidden_until_decision(answer.question, response):
-                    continue
                 
                 # Validate the answer
                 is_valid, error = answer.validate(response.language)
-                if is_valid and not repeat and new_file_each_version.needs_new_file(answer, response):
+                if is_valid and sending_version and new_file_each_version.needs_new_file(answer, response):
                     is_valid, error = False, ValidationError.NEW_FILE_REQUIRED
                 if not is_valid:
                     validation_errors.append({
@@ -1333,35 +1446,7 @@ class FormResponseSubmitAPI(restful.Resource):
                         'error': error.value if error else 'unknown'
                     })
             
-            if validation_errors:
-                return {
-                    'error': 'Validation failed',
-                    'details': validation_errors
-                }, 400
-            
-            if repeat:
-                # A double click or a retry: there is nothing new to store, so
-                # nobody is emailed again and the lock and timestamp stay put.
-                return dict(_with_lock(response), unchanged=True), 200
-
-            # Submitting and withdrawing are mutually exclusive: resubmitting a
-            # withdrawn response puts it back in the running.
-            response.is_submitted = True
-            response.submitted_timestamp = datetime.now()
-            response.is_withdrawn = False
-            response.withdrawn_timestamp = None
-            form_versions.record_version(response, response.submitted_timestamp)
-            db.session.commit()
-
-            form_lifecycle.on_submitted(response)
-
-            return _with_lock(response), 200
-            
-        except Exception as e:
-            LOGGER.error(f"Error submitting response {response_id}: {str(e)}")
-            LOGGER.error(traceback.format_exc())
-            db.session.rollback()
-            return errors.DB_NOT_AVAILABLE
+            return validation_errors
 
 
 class FormResponseVersionsAPI(restful.Resource):
@@ -1379,7 +1464,8 @@ class FormResponseVersionsAPI(restful.Resource):
             if (response.user_id != g.current_user['id']
                     and not can_view_form_responses(response.form)):
                 return errors.FORBIDDEN
-            return [form_versions.serialize_version(v) for v in response.versions], 200
+            removed = form_versions.removed_questions(response)
+            return [form_versions.serialize_version(v, removed) for v in response.versions], 200
 
         except Exception as e:
             LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")
@@ -1478,9 +1564,10 @@ class FormResponseWithdrawAPI(restful.Resource):
             return errors.DB_NOT_AVAILABLE
 
 
-def _filtered_admin_response_query(form_id, args):
+def _filtered_admin_response_query(form_id, args, hide_reviews_of=None):
     """FormResponse+AppUser query with the admin list/export filters
-    (is_submitted, is_withdrawn, user_id, email, name) applied."""
+    (is_submitted, is_withdrawn, user_id, email, name) applied. The reviews of
+    `hide_reviews_of`'s papers are left out (see app.forms.own_papers)."""
     is_submitted = args.get('is_submitted')
     is_withdrawn = args.get('is_withdrawn')
     user_id = args.get('user_id')
@@ -1511,6 +1598,7 @@ def _filtered_admin_response_query(form_id, args):
             )
         )
 
+    query = own_papers.without_reviews_of(query, hide_reviews_of)
     return query.order_by(FormResponse.started_timestamp.desc())
 
 
@@ -1541,7 +1629,8 @@ class FormResponseListAdminAPI(restful.Resource):
             except ValueError:
                 return errors.INVALID_INPUT_MALFORMED_PAGINATION
 
-            query = _filtered_admin_response_query(form_id, request.args)
+            query = _filtered_admin_response_query(
+                form_id, request.args, hide_reviews_of=own_papers.restricted_owner_id(event_id))
 
             # Paginate
             paginated = query.paginate(page=page, per_page=per_page, error_out=False)
@@ -1586,7 +1675,7 @@ def _form_name(form, language):
 
 
 def _build_export_columns(form, language):
-    """Ordered [{question_id, header, options}] for every active,
+    """Ordered [{question_id, header, type, options}] for every active,
     answerable question on `form`, used as the CSV/Sheet columns."""
     questions = [
         question
@@ -1614,7 +1703,8 @@ def _build_export_columns(form, language):
         if translation and translation.options:
             for option in translation.options:
                 options_by_value[option.get('value')] = option.get('label', option.get('value'))
-        columns.append({'question_id': question.id, 'header': header, 'options': options_by_value})
+        columns.append({'question_id': question.id, 'header': header,
+                        'type': question.type, 'options': options_by_value})
     return columns
 
 
@@ -1643,7 +1733,11 @@ def _build_export_row(response, user, columns, answers_by_response):
     ]
     answers = answers_by_response.get(response.id, {})
     for column in columns:
-        row.append(_format_export_answer(answers.get(column['question_id']), column['options']))
+        value = answers.get(column['question_id'])
+        if column.get('type') == 'user-lookup' and value is not None:
+            row.append(user_lookup.format_user_lookup_entries(value, ' ; '))
+        else:
+            row.append(_format_export_answer(value, column['options']))
     return row
 
 
@@ -1731,7 +1825,8 @@ class FormResponseExportAPI(restful.Resource):
 
             language = form.event.resolve_language(request.args.get('language'))
 
-            rows = _filtered_admin_response_query(form_id, request.args).all()
+            rows = _filtered_admin_response_query(
+                form_id, request.args, hide_reviews_of=own_papers.restricted_owner_id(event_id)).all()
             response_ids = [response.id for response, _ in rows]
 
             answers_by_response = {}
@@ -1826,7 +1921,9 @@ class FormResponseDetailAdminAPI(restful.Resource):
                 return _error('Response not found', 404)
             
             response, user = result
-            
+            if own_papers.is_own_paper(response.linked_response, event_id):
+                return own_papers.OWN_PAPER
+
             # Serialize with full details including linked response
             response_data = serialize_response_with_linked(response)
             
@@ -2191,7 +2288,7 @@ class FormReviewAssignmentAPI(restful.Resource):
     This avoids any new model: assignment = pre-created unfilled FormResponse.
     """
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         """Return per-reviewer allocation and completion counts, with reviewer tags."""
         try:
@@ -2203,20 +2300,23 @@ class FormReviewAssignmentAPI(restful.Resource):
             if not review_form:
                 return errors.FORM_NOT_FOUND
 
-            rows = review_rounds.current_round(
-                db.session.query(
-                    AppUser,
-                    db.func.count(FormResponse.id).label('reviews_allocated'),
-                    db.func.sum(
-                        db.case([(FormResponse.is_submitted == True, 1)], else_=0)
-                    ).label('reviews_completed')
-                )
-                .join(FormResponse, FormResponse.user_id == AppUser.id)
-                .filter(
-                    FormResponse.form_id == form_id,
-                    FormResponse.is_withdrawn == False
+            rows = own_papers.without_reviews_of(
+                review_rounds.current_round(
+                    db.session.query(
+                        AppUser,
+                        db.func.count(FormResponse.id).label('reviews_allocated'),
+                        db.func.sum(
+                            db.case([(FormResponse.is_submitted == True, 1)], else_=0)
+                        ).label('reviews_completed')
+                    )
+                    .join(FormResponse, FormResponse.user_id == AppUser.id)
+                    .filter(
+                        FormResponse.form_id == form_id,
+                        FormResponse.is_withdrawn == False
+                    ),
+                    review_form
                 ),
-                review_form
+                own_papers.restricted_owner_id(event_id)
             ).group_by(AppUser.id).all()
 
             # Reviewers with nothing assigned yet have no review responses to
@@ -2272,7 +2372,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def post(self, form_id, event_id):
         """Assign N reviews to a reviewer, optionally filtered by response tags."""
         try:
@@ -2328,7 +2428,10 @@ class FormReviewAssignmentAPI(restful.Resource):
                 candidate_app_responses = filtered
 
             closed_ids = review_rounds.closed_application_ids(review_form)
-            candidate_app_responses = [r for r in candidate_app_responses if r.id not in closed_ids]
+            # A review manager's own papers are assigned by someone else.
+            own_id = own_papers.restricted_owner_id(event_id)
+            candidate_app_responses = [r for r in candidate_app_responses
+                                       if r.id not in closed_ids and r.user_id != own_id]
 
             # Responses already at the required reviewer count
             fully_assigned_ids = set(
@@ -2397,7 +2500,7 @@ class FormReviewAssignmentAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def delete(self, form_id, event_id):
         """Remove up to N unstarted (no answers) review assignments, optionally filtered by tags."""
         try:
@@ -2419,16 +2522,16 @@ class FormReviewAssignmentAPI(restful.Resource):
                 return errors.USER_NOT_FOUND
 
             # Unstarted = not submitted and has no answers
-            unstarted = (
+            unstarted = own_papers.without_reviews_of(
                 db.session.query(FormResponse)
                 .filter(
                     FormResponse.form_id == form_id,
                     FormResponse.user_id == reviewer.id,
                     FormResponse.is_submitted == False,
                     FormResponse.is_withdrawn == False
-                )
-                .all()
-            )
+                ),
+                own_papers.restricted_owner_id(event_id)
+            ).all()
             unstarted = [r for r in unstarted if len(r.answers) == 0]
 
             # Apply tag filter: only remove assignments whose linked response has all selected tags
@@ -2472,7 +2575,7 @@ class FormReviewAssignmentAPI(restful.Resource):
 class FormResponseTagAPI(restful.Resource):
     """Add or remove tags from a FormResponse (application response)."""
 
-    @submissions_editor_required
+    @review_manager_required
     def post(self, form_id, response_id, event_id):
         """Add a tag to a FormResponse."""
         try:
@@ -2486,6 +2589,8 @@ class FormResponseTagAPI(restful.Resource):
                 return errors.OBJECT_NOT_FOUND
             if not can_view_form_responses(form_response.form):
                 return errors.FORBIDDEN
+            if own_papers.is_own_paper(form_response, event_id):
+                return own_papers.OWN_PAPER
 
             tag = tag_repository.get_by_id(tag_id)
             if not tag:
@@ -2518,7 +2623,7 @@ class FormResponseTagAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def delete(self, form_id, response_id, event_id):
         """Remove a tag from a FormResponse."""
         try:
@@ -2532,6 +2637,8 @@ class FormResponseTagAPI(restful.Resource):
                 return errors.OBJECT_NOT_FOUND
             if not can_view_form_responses(form_response.form):
                 return errors.FORBIDDEN
+            if own_papers.is_own_paper(form_response, event_id):
+                return own_papers.OWN_PAPER
 
             frt = db.session.query(FormResponseTag).filter_by(
                 form_response_id=response_id, tag_id=tag_id
@@ -2606,10 +2713,12 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             return None
         return review_form
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, response_id, event_id):
         """List all review assignments (reviewer + status) for an application response."""
         try:
+            if own_papers.is_own_paper(_get_response_for_event(response_id, form_id, event_id), event_id):
+                return own_papers.OWN_PAPER
             review_form = self._get_review_form(form_id, event_id)
             if not review_form:
                 return [], 200
@@ -2656,7 +2765,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def post(self, form_id, response_id, event_id):
         """Assign a reviewer to an application response by email."""
         try:
@@ -2676,6 +2785,8 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             application = _get_response_for_event(response_id, form_id, event_id)
             if not application:
                 return errors.OBJECT_NOT_FOUND
+            if own_papers.is_own_paper(application, event_id):
+                return own_papers.OWN_PAPER
             if application.user_id == reviewer.id:
                 return _error('Applicants cannot review their own application', 400)
 
@@ -2721,7 +2832,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             db.session.rollback()
             return errors.DB_NOT_AVAILABLE
 
-    @submissions_editor_required
+    @review_manager_required
     def delete(self, form_id, response_id, event_id):
         """Remove a not-yet-submitted reviewer assignment."""
         try:
@@ -2729,6 +2840,8 @@ class FormResponseReviewsAdminAPI(restful.Resource):
             reviewer_user_id = args.get('reviewer_user_id')
             if not reviewer_user_id:
                 return _error('reviewer_user_id is required', 400)
+            if own_papers.is_own_paper(_get_response_for_event(response_id, form_id, event_id), event_id):
+                return own_papers.OWN_PAPER
 
             review_form = self._get_review_form(form_id, event_id)
             if not review_form:
@@ -2762,7 +2875,7 @@ class FormResponseReviewsAdminAPI(restful.Resource):
 class FormReviewSummaryAPI(restful.Resource):
     """Count unallocated reviews for a new-style review form, optionally filtered by response tags."""
 
-    @submissions_editor_required
+    @review_manager_required
     def get(self, form_id, event_id):
         try:
             # event_id is scoped into the lookup so an admin of another event
@@ -2777,7 +2890,8 @@ class FormReviewSummaryAPI(restful.Resource):
             parser.add_argument('tags[]', type=int, action='append', location='args')
             tag_ids = parser.parse_args()['tags[]'] or []
 
-            return {'reviews_unallocated': count_unallocated_reviews(review_form, tag_ids)}, 200
+            return {'reviews_unallocated': count_unallocated_reviews(
+                review_form, tag_ids, exclude_owner_id=own_papers.restricted_owner_id(event_id))}, 200
 
         except Exception as e:
             LOGGER.error('Error getting review summary for form {}: {}'.format(form_id, str(e)))
