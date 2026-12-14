@@ -23,8 +23,9 @@ class VisibilityEvaluator:
 
     Also used, via the optional `context` argument, for document eligibility,
     variant-selection and derived-placeholder rules (app/documents/eligibility.py,
-    app/documents/derived_placeholders.py) - one expression language for all
-    four, so admins learn a single rule builder.
+    app/documents/derived_placeholders.py) and for conditions on the response
+    being filled in (app/forms/response_state.py) - one expression language
+    for all of them, so admins learn a single rule builder.
     """
 
     @staticmethod
@@ -115,10 +116,10 @@ class VisibilityEvaluator:
             user_tags: Set of tag names (strings) that the user has
             context: Optional EligibilityContext supplying tag ids, the
                 `attended` / `form_submitted` leaves, and answers for the
-                `key`/`operator` leaf (app/documents/eligibility.py). Forms
-                visibility never passes this, so those leaves evaluate to
-                False for form dependencies - unchanged behaviour for existing
-                callers.
+                `key`/`operator` leaf (app/documents/eligibility.py), or a
+                ResponseState supplying the `submitted_before` / `decision_in`
+                leaves (app/forms/response_state.py). A leaf whose context is
+                missing evaluates to False.
 
         Returns:
             bool: True if the user should see the form, False otherwise
@@ -183,6 +184,15 @@ class VisibilityEvaluator:
         if 'key' in expression and 'operator' in expression:
             return VisibilityEvaluator._evaluate_answer(expression, context)
 
+        if 'submitted_before' in expression:
+            submitted_before = getattr(context, 'submitted_before', None)
+            return (submitted_before is not None
+                    and submitted_before == bool(expression.get('submitted_before')))
+
+        if 'decision_in' in expression:
+            decisions = expression.get('decision_in')
+            return isinstance(decisions, list) and getattr(context, 'decision_status', None) in decisions
+
         return False
 
     @staticmethod
@@ -193,8 +203,8 @@ class VisibilityEvaluator:
         that placeholder can be saved without a tag ever being chosen. Taken
         literally it matches nobody, so a form, section or question would be
         hidden from every respondent while still looking unrestricted in the
-        editor. A tag leaf with no tag, and a group left with no conditions,
-        therefore impose no restriction.
+        editor. A tag leaf with no tag, a decision leaf with no decisions, and
+        a group left with no conditions, therefore impose no restriction.
         """
         if not expression or not isinstance(expression, dict):
             return expression or None
@@ -211,6 +221,9 @@ class VisibilityEvaluator:
             return {**expression, 'conditions': conditions}
 
         if 'tag' in expression and not str(expression.get('tag') or '').strip():
+            return None
+
+        if 'decision_in' in expression and not expression.get('decision_in'):
             return None
 
         return expression

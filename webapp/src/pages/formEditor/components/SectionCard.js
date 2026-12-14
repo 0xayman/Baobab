@@ -158,7 +158,7 @@ const SectionCard = memo(({
             </button>
             <button type="button" className={toggleBtn(showTagExpression)} onClick={toggleTagExpression}>
               <i className={toggleIcon(showTagExpression)}></i>
-              {t('Add Tag Visibility')}
+              {t('Add Visibility Rule')}
             </button>
             <button type="button" className={toggleBtn(showKey)} onClick={toggleKey}>
               <i className={toggleIcon(showKey)}></i>

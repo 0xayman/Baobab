@@ -16,16 +16,6 @@ import {
 } from '../utils/stateUtils';
 
 
-// Decisions an after_decision question can wait for; labels are translation
-// keys shared with the form settings panel.
-const AFTER_DECISION_OPTIONS = [
-  { value: 'ACCEPTED', label: 'Accept' },
-  { value: 'ACCEPT_W_REVISION', label: 'Accept with Minor Revision' },
-  { value: 'REJECT_W_ENCOURAGEMENT', label: 'Reject with Encouragement to Resubmit' },
-  { value: 'REJECTED', label: 'Reject' },
-  { value: 'WAITLIST', label: 'Waitlist' },
-];
-
 const QuestionCard = memo(({
   question,
   sectionId,
@@ -296,49 +286,6 @@ const QuestionCard = memo(({
           </label>
         )}
 
-        {!['information', 'sub-heading'].includes(question.type) && (
-          <label className="flex items-center gap-2 mt-3 text-sm text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={!!(question.settings && question.settings.after_first_submit)}
-              onChange={(e) => handleSettingsChange({
-                ...(question.settings || {}),
-                after_first_submit: e.target.checked ? true : undefined
-              })}
-            />
-            {t('Only show this question once the response has been submitted')}
-          </label>
-        )}
-
-        {!['information', 'sub-heading'].includes(question.type) && (
-          <details className="mt-3 text-sm text-foreground" open={!!(question.settings && (question.settings.after_decision || []).length)}>
-            <summary className="cursor-pointer">{t('Only show this question once the decision is one of these')}</summary>
-            <div className="grid grid-cols-1 gap-1 mt-2 pl-4">
-              {AFTER_DECISION_OPTIONS.map(({ value, label }) => {
-                const selected = (question.settings && question.settings.after_decision) || [];
-                return (
-                  <label key={value} className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(value)}
-                      onChange={(e) => {
-                        const next = e.target.checked
-                          ? AFTER_DECISION_OPTIONS.map(o => o.value).filter(v => v === value || selected.includes(v))
-                          : selected.filter(v => v !== value);
-                        handleSettingsChange({
-                          ...(question.settings || {}),
-                          after_decision: next.length ? next : undefined
-                        });
-                      }}
-                    />
-                    {t(label)}
-                  </label>
-                );
-              })}
-            </div>
-          </details>
-        )}
-
         {hasCountrySettings && (
           <CountryEditor
             settings={question.settings && question.settings.countryOptions}
@@ -368,7 +315,7 @@ const QuestionCard = memo(({
           </button>
           <button type="button" className={toggleBtn(showTagExpression)} onClick={toggleTagExpression}>
             <i className={toggleIcon(showTagExpression)}></i>
-            {t('Add Tag Visibility')}
+            {t('Add Visibility Rule')}
           </button>
           <button type="button" className={toggleBtn(showKey)} onClick={toggleKey}>
             <i className={toggleIcon(showKey)}></i>

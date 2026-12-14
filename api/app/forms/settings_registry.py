@@ -13,7 +13,7 @@ from copy import deepcopy
 
 from app import db
 from app.events.models import Event, EventType
-from app.forms import after_decision, after_first_submit, new_file_each_version, shared_reviews
+from app.forms import new_file_each_version, shared_reviews
 from app.forms import notifications, revision_lock
 from app.forms.decision_options import SETTING as DECISION_OPTIONS, option, validate_decision_options
 from app.forms.linked_display import LINKED_DISPLAY_KEY, validate_linked_display
@@ -110,9 +110,7 @@ EVENT_TYPE_PRESETS = {
 # Each takes (question_type, settings) and returns an error message or None.
 QUESTION_SETTING_VALIDATORS = (
     shared_reviews.validate_question_settings,
-    lambda question_type, settings: after_first_submit.validate_question_settings(settings),
     lambda question_type, settings: new_file_each_version.validate_question_settings(settings),
-    lambda question_type, settings: after_decision.validate_question_settings(settings),
 )
 
 

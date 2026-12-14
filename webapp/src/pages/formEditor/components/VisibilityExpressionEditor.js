@@ -1,10 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagsService } from '../../../services/tags/tags.service';
+import { DECISIONS } from '../utils/decisions';
 
 // Tags that Baobab derives from a user's state rather than from the event's tag
 // list, so they will never appear in the tag picker but are valid to reference.
 const AUTOMATIC_TAGS = ['invited_guest', 'selected_attendee'];
+
+// The kinds of condition a rule is built from, each with the condition a new
+// one starts as. The two about the response only make sense inside a form, on
+// its sections and questions. Labels are translation keys.
+const CONDITION_KINDS = [
+  { kind: 'tag', label: 'Has tag', blank: { tag: '' } },
+  { kind: 'submitted_before', label: 'Response submitted before', blank: { submitted_before: true } },
+  { kind: 'decision_in', label: 'Latest decision is one of', blank: { decision_in: [] } },
+];
+
+const kindOf = (condition) => {
+  if ('submitted_before' in condition) return 'submitted_before';
+  if ('decision_in' in condition) return 'decision_in';
+  return 'tag';
+};
 
 const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', eventId = null }) => {
   const { t } = useTranslation();
@@ -38,16 +54,17 @@ const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', even
     },
     section: {
       title: t('Section Visibility'),
-      help: t('Control who can see this section based on tags'),
+      help: t('Control who can see this section, based on tags or on whether the response has been submitted and its decision'),
       empty: t('No visibility restrictions set. The section will be visible to all users.')
     },
     question: {
       title: t('Question Visibility'),
-      help: t('Control who can see this question based on tags'),
+      help: t('Control who can see this question, based on tags or on whether the response has been submitted and its decision'),
       empty: t('No visibility restrictions set. The question will be visible to all users.')
     }
   }[scope] || {};
 
+  const responseConditions = scope !== 'form';
   const createSimpleCondition = () => ({ tag: '' });
   const createLogicalExpression = (operator) => ({ operator, conditions: [createSimpleCondition()] });
 
@@ -91,7 +108,7 @@ const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', even
                   onClick={() => addCondition(path, createSimpleCondition())}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-border text-foreground rounded-md text-xs font-medium hover:bg-surface-low transition-colors"
                 >
-                  <i className="fas fa-plus"></i> {t('Add Tag')}
+                  <i className="fas fa-plus"></i> {responseConditions ? t('Add Condition') : t('Add Tag')}
                 </button>
                 <button
                   type="button"
@@ -107,9 +124,58 @@ const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', even
       );
     }
 
+    const kind = kindOf(condition);
+
     return (
-      <div key={path} className="flex gap-2 items-center my-2">
+      <div key={path} className="flex gap-2 items-start my-2">
+        {responseConditions && (
+          <select
+            value={kind}
+            onChange={(e) => updateCondition(path, CONDITION_KINDS.find(k => k.kind === e.target.value).blank)}
+            aria-label={t('Condition')}
+            className="px-3 py-2 border border-border rounded-md text-sm bg-white text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            {CONDITION_KINDS.map(k => <option key={k.kind} value={k.kind}>{t(k.label)}</option>)}
+          </select>
+        )}
         <div className="flex-1">
+          {kind === 'submitted_before' && (
+            <select
+              value={condition.submitted_before ? 'yes' : 'no'}
+              onChange={(e) => updateCondition(path, { submitted_before: e.target.value === 'yes' })}
+              className="w-full px-3 py-2 border border-border rounded-md text-sm bg-white text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="yes">{t('The response has been submitted before')}</option>
+              <option value="no">{t('The response has not been submitted yet')}</option>
+            </select>
+          )}
+          {kind === 'decision_in' && (
+            <div className="grid grid-cols-1 gap-1 py-1">
+              {DECISIONS.map(({ value, label }) => {
+                const chosen = condition.decision_in || [];
+                return (
+                  <label key={value} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(value)}
+                      onChange={(e) => updateCondition(path, {
+                        decision_in: DECISIONS.map(d => d.value)
+                          .filter(v => (v === value ? e.target.checked : chosen.includes(v)))
+                      })}
+                    />
+                    {t(label)}
+                  </label>
+                );
+              })}
+              {(condition.decision_in || []).length === 0 && (
+                <span className="block text-warning text-xs mt-1">
+                  {t('Choose at least one decision - until then this condition restricts nothing.')}
+                </span>
+              )}
+            </div>
+          )}
+          {kind === 'tag' && (
+          <>
           <input
             type="text"
             list={`visibility-tags-${scope}`}
@@ -128,6 +194,8 @@ const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', even
             <span className="block text-warning text-xs mt-1">
               {t('No tag with this name exists for this event - nobody will match it.')}
             </span>
+          )}
+          </>
           )}
         </div>
         <button
@@ -215,7 +283,8 @@ const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', even
     else { parent.conditions[lastIndex] = logicalCondition; onChange(newExpression); }
   };
 
-  const hasExpression = expression && (expression.tag || expression.operator);
+  const hasExpression = expression && (expression.tag || expression.operator
+    || 'submitted_before' in expression || 'decision_in' in expression);
 
   return (
     <div className="my-6 p-4 border border-border rounded-lg bg-surface">

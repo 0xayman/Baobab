@@ -62,12 +62,18 @@ PAPER_QUESTIONS = [
     (MANUSCRIPT_KEY, 'file', 'Manuscript (PDF)', 'Manuscrit (PDF)', None,
      {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'new_file_each_version': True}),
     (LETTER_KEY, 'file', 'Letter to reviewers (PDF)', 'Lettre aux évaluateurs (PDF)', None,
-     {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'after_first_submit': True,
-      'after_decision': REVISION_DECISIONS, 'new_file_each_version': True}),
+     {'accepted_extensions': ['.pdf'], 'max_file_size_mb': 30, 'new_file_each_version': True}),
     (SOURCES_KEY, 'file', 'Final source files (Word .docx or zipped LaTeX)',
      'Fichiers sources finaux (Word .docx ou LaTeX zippé)', None,
-     {'accepted_extensions': ['.docx', '.zip'], 'max_file_size_mb': 30, 'after_decision': ['ACCEPTED']}),
+     {'accepted_extensions': ['.docx', '.zip'], 'max_file_size_mb': 30}),
 ]
+
+# When the questions that aren't always asked appear, as visibility conditions
+# on the paper's latest decision.
+PAPER_VISIBILITY = {
+    LETTER_KEY: {'decision_in': REVISION_DECISIONS},
+    SOURCES_KEY: {'decision_in': ['ACCEPTED']},
+}
 
 # A "red flag" when an author ignores the submission rules (João, 23 Oct).
 KEYWORDS_RULE = {
@@ -286,7 +292,7 @@ def _add_question(form, spec):
     if any(q.key == key for q in form.questions):
         return
     question = FormQuestion(form.id, form.sections[0].id, len(form.questions) + 1, qtype,
-                            key=key, settings=settings)
+                            key=key, settings=settings, tag_expression=PAPER_VISIBILITY.get(key))
     db.session.add(question)
     db.session.flush()
     db.session.add(FormQuestionTranslation(question.id, 'en', en))
@@ -310,6 +316,7 @@ def _paper_files(paper_form):
         if settings:
             question.type = qtype
             question.settings = dict(settings)
+            question.tag_expression = PAPER_VISIBILITY.get(key)
             question.is_required = True
             for translation in question.translations:
                 translation.headline = en if translation.language == 'en' else fr

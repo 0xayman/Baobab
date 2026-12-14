@@ -26,10 +26,9 @@ from app.forms import own_papers
 from app.forms import settings_registry
 from app.forms import versions as form_versions
 from app.forms import shared_reviews
-from app.forms import after_first_submit
+from app.forms import response_state
 from app.forms import version_files
 from app.forms import new_file_each_version
-from app.forms import after_decision
 from app.forms import revision_lock
 from app.forms import review_rounds
 from app.forms import user_lookup
@@ -54,12 +53,17 @@ from app.utils.language import translation_for, user_language_for_event
 
 
 def _question_settings_error(sections_data):
-    """An error message if any question's settings in a structure update are
-    malformed, else None."""
+    """An error message if any question's settings, or any section's or
+    question's visibility expression, in a structure update are malformed,
+    else None."""
     for section_data in sections_data or []:
+        error = response_state.expression_error(section_data.get('tag_expression'))
+        if error:
+            return error
         for question_data in section_data.get('questions', []):
-            error = settings_registry.validate_question_settings(
-                question_data.get('type'), question_data.get('settings'))
+            error = (settings_registry.validate_question_settings(
+                         question_data.get('type'), question_data.get('settings'))
+                     or response_state.expression_error(question_data.get('tag_expression')))
             if error:
                 return error
     return None
@@ -1195,11 +1199,11 @@ class FormResponseAPI(restful.Resource):
 
 def _with_lock(response, decision_status=False):
     """A response as its owner gets it back, saying whether it is locked and
-    (for the renderer's after_decision questions) its latest decision's
-    status. Pass decision_status when the caller has already looked it up."""
+    (for the renderer's decision conditions) its latest decision's status.
+    Pass decision_status when the caller has already looked it up."""
     data = serialize_response(response)
     data['locked'] = revision_lock.is_locked(response)
-    data['decision_status'] = (after_decision.latest_decision_status(response)
+    data['decision_status'] = (response_state.latest_decision_status(response)
                                if decision_status is False else decision_status)
     return data
 
@@ -1298,9 +1302,10 @@ class FormResponseSubmitAPI(restful.Resource):
         """The validation errors of `response` as it stands, empty when it is
         valid. `sending_version` also applies what is only asked of a version
         being sent in: a new file where the question asks for one, and an
-        answer to a required question that is held back until a submission or
-        a decision. Saving an edit to a submitted response doesn't send a
-        version, so an author can save a revision before it is complete."""
+        answer to a required question whose visibility depends on the
+        response's submissions or decision. Saving an edit to a submitted
+        response doesn't send a version, so an author can save a revision
+        before it is complete."""
         with db.session.no_autoflush:
             # Server-side validation (backup to client validation)
             # Build answers dictionary for dependency evaluation
@@ -1312,6 +1317,7 @@ class FormResponseSubmitAPI(restful.Resource):
             # Get user tags for tag-based visibility
             user_id = response.user_id
             user_tags = VisibilityEvaluator.get_user_tags_for_event(user_id, form.event_id)
+            state = response_state.ResponseState(response)
             
             validation_errors = []
             # A blank answer row is not an answer. Without this an unticked
@@ -1340,7 +1346,8 @@ class FormResponseSubmitAPI(restful.Resource):
                 if section_visible and section.tag_expression:
                     section_visible = VisibilityEvaluator.evaluate(
                         section.tag_expression,
-                        user_tags
+                        user_tags,
+                        state
                     )
                 
                 if not section_visible:
@@ -1362,13 +1369,9 @@ class FormResponseSubmitAPI(restful.Resource):
                     if question_visible and question.tag_expression:
                         question_visible = VisibilityEvaluator.evaluate(
                             question.tag_expression,
-                            user_tags
+                            user_tags,
+                            state
                         )
-
-                    if question_visible and after_first_submit.hidden_before_first_submit(question, response):
-                        question_visible = False
-                    if question_visible and after_decision.hidden_until_decision(question, response):
-                        question_visible = False
                     
                     if not question_visible:
                         continue
@@ -1380,8 +1383,9 @@ class FormResponseSubmitAPI(restful.Resource):
 
                     # Check if required question is missing an answer
                     if question.is_required and question.id not in answered_question_ids:
-                        if not sending_version and (after_first_submit.is_held_back(question)
-                                                    or after_decision.decisions_for(question)):
+                        if not sending_version and (
+                                response_state.uses_response_state(question.tag_expression)
+                                or response_state.uses_response_state(section.tag_expression)):
                             continue
                         validation_errors.append({
                             'question_id': question.id,
@@ -1407,7 +1411,8 @@ class FormResponseSubmitAPI(restful.Resource):
                 if section and section.tag_expression:
                     section_visible = VisibilityEvaluator.evaluate(
                         section.tag_expression,
-                        user_tags
+                        user_tags,
+                        state
                     )
                     if not section_visible:
                         continue
@@ -1425,15 +1430,11 @@ class FormResponseSubmitAPI(restful.Resource):
                 if answer.question.tag_expression:
                     question_visible = VisibilityEvaluator.evaluate(
                         answer.question.tag_expression,
-                        user_tags
+                        user_tags,
+                        state
                     )
                     if not question_visible:
                         continue
-
-                if after_first_submit.hidden_before_first_submit(answer.question, response):
-                    continue
-                if after_decision.hidden_until_decision(answer.question, response):
-                    continue
                 
                 # Validate the answer
                 is_valid, error = answer.validate(response.language)

@@ -1,21 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import VisibilityExpressionEditor from './VisibilityExpressionEditor';
 import { formServices } from '../../../services/form/form.service';
+import { DECISIONS } from '../utils/decisions';
 
 // Matches the num_reviews_required default in
 // api/app/forms/settings_registry.py, which applies when the setting has never
 // been saved.
 const DEFAULT_REVIEWS_REQUIRED = 3;
-
-// The decisions a form can offer (outcome status names). Labels are
-// translation keys.
-const DECISIONS = [
-  { value: 'ACCEPTED', label: 'Accept' },
-  { value: 'ACCEPT_W_REVISION', label: 'Accept with Minor Revision' },
-  { value: 'REJECT_W_ENCOURAGEMENT', label: 'Reject with Encouragement to Resubmit' },
-  { value: 'REJECTED', label: 'Reject' },
-  { value: 'WAITLIST', label: 'Waitlist' },
-];
 
 // The event roles notify_roles_on_submit accepts; matches EVENT_ROLES in
 // api/app/forms/notifications.py. Labels are translation keys.
