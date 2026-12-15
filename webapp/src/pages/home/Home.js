@@ -290,7 +290,11 @@ function groupUpcoming(listsByType) {
 }
 
 function UpcomingEventCard({ event, organisation, uiLanguage, t }) {
-  const showStart = (event.event_type === 'EVENT' || event.event_type === 'PROGRAMME') && event.start_date_iso;
+  // An event with no end date, such as a journal, runs from its start date on,
+  // so its card says since when, or from when, it is open.
+  const ongoing = !event.end_date && !!event.start_date_iso;
+  const showStart = ((event.event_type === 'EVENT' || event.event_type === 'PROGRAMME') && event.start_date_iso) || ongoing;
+  const openSince = ongoing && new Date(event.start_date_iso) <= new Date();
   const userStatus = getUserStatus(event);
   const windowKind = userStatus && userStatus.hidesWindow ? null : event.application_window;
   const closeDate = event.application_close_iso ? formatDate(event.application_close_iso, uiLanguage) : '';
@@ -347,7 +351,11 @@ function UpcomingEventCard({ event, organisation, uiLanguage, t }) {
             {showStart && (
               <div className="flex items-center gap-1.5 text-muted-foreground">
                 <i className="fas fa-calendar-alt shrink-0" style={{ fontSize: 13 }} aria-hidden="true" />
-                <span>{t('Starts')} {formatDate(event.start_date_iso, uiLanguage)}</span>
+                <span>
+                  {openSince
+                    ? t('Open since {{date}}', { date: formatDate(event.start_date_iso, uiLanguage) })
+                    : `${t('Starts')} ${formatDate(event.start_date_iso, uiLanguage)}`}
+                </span>
               </div>
             )}
           </div>
