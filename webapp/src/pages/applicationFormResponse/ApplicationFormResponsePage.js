@@ -10,15 +10,8 @@ import FormTextBox from '../../components/form/FormTextBox';
 import moment from 'moment';
 import { formatUserName } from "../../utils/userName";
 import { isEventAdmin } from "../../utils/user";
+import { DECISION_LABELS } from "../../utils/formSettingsRegistry";
 
-// Button and badge wording for every decision a form can offer.
-const DECISION_LABELS = {
-  ACCEPTED: 'Accept',
-  ACCEPT_W_REVISION: 'Accept with Minor Revision',
-  REJECT_W_ENCOURAGEMENT: 'Reject with Encouragement to Resubmit',
-  REJECTED: 'Reject',
-  WAITLIST: 'Waitlist'
-};
 
 // The decisions the form offers, from its decision_options setting. Each says
 // whether the applicant is emailed unless the editor chooses otherwise.
@@ -290,7 +283,7 @@ class ApplicationFormResponsePage extends Component {
   renderOutcomePanel(response, form, t) {
     const outcomeOptions = decisionOptions(form);
     const { outcome, changingDecision, pendingDecision, notifyApplicant } = this.state;
-    const decided = outcome && outcome.status && outcome.status !== 'REVIEW';
+    const decided = !!(outcome && outcome.status);
 
     if (!response.is_submitted || response.is_withdrawn) return null;
 

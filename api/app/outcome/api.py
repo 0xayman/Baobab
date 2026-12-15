@@ -43,9 +43,27 @@ DECISION_EMAILS = {
     Status.ACCEPT_W_REVISION: 'outcome-accept-w-revision',
     Status.REJECT_W_ENCOURAGEMENT: 'outcome-reject-w-encouragement',
 }
-# A decision on a person rather than a paper has no form to say whether it is
-# emailed; these are.
-EMAILED_BY_DEFAULT = (Status.REJECTED, Status.WAITLIST)
+# Events on the legacy form system have no decision options; for them these
+# decisions are emailed by default.
+LEGACY_EMAILED_BY_DEFAULT = (Status.REJECTED, Status.WAITLIST)
+
+
+def _notify_by_default(event, status, option):
+    """Whether a decision is emailed when the caller doesn't say. A decision on
+    a paper follows its option; a decision on a person follows the matching
+    option of the event's application form, and isn't emailed when that form
+    doesn't offer it."""
+    if option is not None:
+        return option['notify']
+    form = form_system.get_application_form(event)
+    if form is not None:
+        person_option = decision_option(form, status.name)
+        return bool(person_option and person_option['notify'])
+    if form_system.event_uses_new_forms(event):
+        return False
+    return status in LEGACY_EMAILED_BY_DEFAULT
+
+
 # These templates can name the paper the decision is on.
 PAPER_EMAILS = ('outcome-accepted', 'outcome-accept-w-revision', 'outcome-reject-w-encouragement')
 
@@ -177,7 +195,7 @@ class OutcomeAPI(restful.Resource):
 
             notify = args['notify']
             if notify is None:
-                notify = option['notify'] if option is not None else status in EMAILED_BY_DEFAULT
+                notify = _notify_by_default(event, status, option)
             email_type = DECISION_EMAILS.get(status)
             if notify and email_type and not unchanged:
                 context = {'paper': response} if email_type in PAPER_EMAILS else None

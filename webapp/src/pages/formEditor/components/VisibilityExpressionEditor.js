@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagsService } from '../../../services/tags/tags.service';
-import { DECISIONS } from '../utils/decisions';
+import { useFormSettingsRegistry } from '../../../utils/formSettingsRegistry';
 
 // Tags that Baobab derives from a user's state rather than from the event's tag
 // list, so they will never appear in the tag picker but are valid to reference.
@@ -26,6 +26,7 @@ const VisibilityExpressionEditor = ({ expression, onChange, scope = 'form', even
   const { t } = useTranslation();
   const [showEditor, setShowEditor] = useState(false);
   const [availableTags, setAvailableTags] = useState([]);
+  const { decisions: DECISIONS } = useFormSettingsRegistry();
 
   // Offer the event's real tag names - free text would let a single typo produce
   // a rule that silently matches nobody, with nothing indicating why.

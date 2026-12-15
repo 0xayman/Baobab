@@ -11,7 +11,21 @@ export const formServices = {
     deleteForm,
     getFormStructure,
     updateFormStructure,
-    lookupUser
+    lookupUser,
+    getSettingsRegistry
+}
+
+// The decisions, event roles and form-setting scopes the form editor offers.
+function getSettingsRegistry() {
+    return axios.get(baseUrl + '/api/v1/form-settings', {
+        headers: authHeader()
+    })
+    .then(function(response) {
+        return { registry: response.data, error: "" };
+    })
+    .catch(function(error) {
+        return { registry: null, error: extractErrorMessage(error) };
+    });
 }
 
 // Resolves an exact email to a person for a user-lookup question. `error` is the

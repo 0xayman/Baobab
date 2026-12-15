@@ -84,6 +84,24 @@ class OwnPaperTest(NewFormSystemTestCase):
         response, _ = self._assign(admin_paper_id, 'admin@test.com')
         self.assertEqual(response.status_code, 201)
 
+    # --- the stored versions of a review ---------------------------------
+
+    def _review_versions(self, review_id, email, files_of=None):
+        path = 'responses/{}/versions'.format(review_id)
+        if files_of is not None:
+            path += '/{}/files'.format(files_of)
+        response = self.app.get('/api/v1/forms/{}/{}'.format(self.review_form_id, path),
+                                headers=self.get_auth_header_for(email))
+        return response.status_code
+
+    def test_manager_cannot_read_the_versions_of_reviews_of_their_own_paper(self):
+        self.assertEqual(self._review_versions(self.review_of_own_id, 'manager@test.com'), 403)
+        self.assertEqual(self._review_versions(self.review_of_own_id, 'manager@test.com', files_of=1), 403)
+
+        self.assertEqual(self._review_versions(self.review_of_other_id, 'manager@test.com'), 200)
+        for email in ('manager2@test.com', 'admin@test.com', 'reviewer@test.com'):
+            self.assertEqual(self._review_versions(self.review_of_own_id, email), 200, email)
+
     # --- tags and decisions ----------------------------------------------
 
     def test_manager_cannot_tag_their_own_paper(self):

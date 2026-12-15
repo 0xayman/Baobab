@@ -15,7 +15,7 @@ from app import db
 from app.events.models import Event, EventType
 from app.forms import new_file_each_version, shared_reviews
 from app.forms import notifications, revision_lock
-from app.forms.decision_options import SETTING as DECISION_OPTIONS, option, validate_decision_options
+from app.forms.decision_options import DECISIONS, SETTING as DECISION_OPTIONS, option, validate_decision_options
 from app.forms.linked_display import LINKED_DISPLAY_KEY, validate_linked_display
 from app.forms.system import APPLICATION, REVIEW
 
@@ -112,6 +112,20 @@ QUESTION_SETTING_VALIDATORS = (
     shared_reviews.validate_question_settings,
     lambda question_type, settings: new_file_each_version.validate_question_settings(settings),
 )
+
+
+def describe():
+    """What the form editor offers, so it never keeps its own copy: the
+    decisions a form can list, the event roles a form can notify, and the form
+    types each form setting applies to (None for every form)."""
+    return {
+        'decisions': list(DECISIONS),
+        'event_roles': list(notifications.EVENT_ROLES),
+        'form_settings': {
+            setting.key: None if setting.form_types is ALL_FORM_TYPES else list(setting.form_types)
+            for setting in FORM_SETTINGS
+        },
+    }
 
 
 def validate_form_settings(settings, form_type=None):

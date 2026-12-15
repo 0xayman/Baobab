@@ -4,7 +4,7 @@ import json
 
 from app import db
 from app.events.models import EventType
-from app.forms import settings_registry
+from app.forms import notifications, settings_registry
 from app.forms.models import Form
 from app.utils.testing import ApiTestCase
 
@@ -125,3 +125,22 @@ class SettingsRegistryTest(ApiTestCase):
         self.assertIsNotNone(validate('numeric', {'visible_to_applicant': True}))
         self.assertIsNotNone(validate('file', {'new_file_each_version': 'yes'}))
         self.assertIsNone(validate('file', None))
+
+
+class SettingsRegistryEndpointTest(ApiTestCase):
+
+    def test_editor_reads_the_decisions_roles_and_setting_scopes(self):
+        self.add_user('someone@example.com', 'Some', 'One')
+        response = self.app.get('/api/v1/form-settings',
+                                headers=self.get_auth_header_for('someone@example.com'))
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data)
+        self.assertEqual(data['decisions'],
+                         ['ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED', 'WAITLIST'])
+        self.assertEqual(data['event_roles'], list(notifications.EVENT_ROLES))
+        self.assertEqual(data['form_settings']['decision_options'], ['application'])
+        self.assertEqual(data['form_settings']['review_each_version'], ['review'])
+        self.assertIsNone(data['form_settings']['notify_roles_on_submit'])
+
+    def test_it_needs_a_login(self):
+        self.assertEqual(self.app.get('/api/v1/form-settings').status_code, 401)

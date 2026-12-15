@@ -14,8 +14,11 @@ from app.outcome.models import Status
 
 SETTING = 'decision_options'
 
-# REVIEW ("in review") is the state before a decision, not a decision.
-DECISIONS = [name for name in Status.__members__ if name != Status.REVIEW.name]
+# Every outcome status but REVIEW ("in review"), which is the state before a
+# decision, not a decision. The order, from accepting to turning down, is the
+# order the form editor lists them in.
+DECISIONS = ['ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED', 'WAITLIST']
+assert set(DECISIONS) == set(Status.__members__) - {Status.REVIEW.name}
 
 _FLAGS = ('notify', 'final')
 
