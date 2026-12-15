@@ -1,26 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import VisibilityExpressionEditor from './VisibilityExpressionEditor';
 import { formServices } from '../../../services/form/form.service';
-import { DECISIONS } from '../utils/decisions';
+import { useFormSettingsRegistry } from '../../../utils/formSettingsRegistry';
 
 // Matches the num_reviews_required default in
 // api/app/forms/settings_registry.py, which applies when the setting has never
 // been saved.
 const DEFAULT_REVIEWS_REQUIRED = 3;
-
-// The event roles notify_roles_on_submit accepts; matches EVENT_ROLES in
-// api/app/forms/notifications.py. Labels are translation keys.
-const NOTIFY_ROLES = [
-  { role: 'admin', label: 'Event Admin' },
-  { role: 'review-manager', label: 'Review Manager' },
-  { role: 'reviewer', label: 'Reviewer' },
-  { role: 'form-viewer', label: 'Form Response Viewer' },
-  { role: 'registration-admin', label: 'Registration Admin' },
-  { role: 'registration-volunteer', label: 'Registration Volunteer' },
-  { role: 'treasurer', label: 'Event Treasurer' },
-  { role: 'programme-editor', label: 'Programme Editor' },
-  { role: 'comms-officer', label: 'Comms Officer' },
-];
 
 const ReviewsRequiredField = ({ value, onChange, t }) => {
   // Held as text so the field can be cleared while typing; only a whole number
@@ -62,6 +48,7 @@ const ReviewsRequiredField = ({ value, onChange, t }) => {
 const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
   const [availableForms, setAvailableForms] = useState([]);
   const [loadingForms, setLoadingForms] = useState(false);
+  const { decisions: DECISIONS, eventRoles, appliesTo } = useFormSettingsRegistry();
 
   useEffect(() => {
     const fetchAvailableForms = async () => {
@@ -133,7 +120,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
             />
           </section>
 
-          {form.form_type === 'review' && (
+          {appliesTo('num_reviews_required', form.form_type) && (
             <section className="mb-8">
               <h3 className={sectionHeadingCls}>{t('Review Settings')}</h3>
               <ReviewsRequiredField
@@ -166,7 +153,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
             />
           </section>
 
-          {form.form_type === 'application' && (
+          {appliesTo('decision_options', form.form_type) && (
             <section className="mb-8">
               <h3 className={sectionHeadingCls}>{t('Decisions')}</h3>
               <p className="text-sm text-muted-foreground mb-3">
@@ -220,7 +207,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
             </section>
           )}
 
-          {form.form_type === 'application' && (
+          {appliesTo('lock_until_revision', form.form_type) && (
             <section className="mb-8">
               <h3 className={sectionHeadingCls}>{t('Lock until revision')}</h3>
               <p className="text-sm text-muted-foreground mb-3">
@@ -256,7 +243,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
               {' '}{t('Nobody is emailed until you choose a role.')}
             </p>
             <div className="grid grid-cols-2 gap-2">
-              {NOTIFY_ROLES.map(({ role, label }) => {
+              {eventRoles.map(({ role, label }) => {
                 const selected = form.settings.notify_roles_on_submit || [];
                 return (
                   <label key={role} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">

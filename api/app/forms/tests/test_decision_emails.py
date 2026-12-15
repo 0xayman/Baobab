@@ -1,5 +1,7 @@
 """Decision emails to the author, and the notify flag on /api/v1/outcome."""
 from app import db
+from app.forms.decision_options import option
+from app.forms.models import Form
 from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 from app.outbox.models import OutboxMessage
 
@@ -62,6 +64,30 @@ class DecisionEmailTest(PaperDecisionTestCase):
         emails = self._author_emails()
         self.assertEqual(len(emails), 1)
         self.assertNotIn('First title', emails[0].body_text)
+
+    def _paper_form_options(self, *options):
+        form = db.session.query(Form).get(self.paper_form_id)
+        form.settings = dict(form.settings, decision_options=list(options))
+        db.session.commit()
+
+    def test_a_decision_on_the_person_follows_the_form_option(self):
+        self.seed_static_data()
+        self.add_email_template('outcome-rejected', subject='rejected')
+        self._paper_form_options(option('ACCEPT_W_REVISION', notify=True), option('REJECTED'))
+
+        self._decide_with('ACCEPT_W_REVISION', with_paper=False)
+        self.assertEqual(len(self._author_emails()), 1)
+        self._decide_with('REJECTED', with_paper=False)
+        self.assertEqual(db.session.query(OutboxMessage).filter_by(subject='rejected').count(), 0)
+
+    def test_a_decision_on_the_person_the_form_does_not_offer_is_not_emailed_by_default(self):
+        self.seed_static_data()
+        self.add_email_template('outcome-waitlist', subject='waitlisted')
+        self._paper_form_options(option('ACCEPTED'))
+        self._decide_with('WAITLIST', with_paper=False)
+        self.assertEqual(db.session.query(OutboxMessage).filter_by(subject='waitlisted').count(), 0)
+        self._decide_with('WAITLIST', notify=True, with_paper=False)
+        self.assertEqual(db.session.query(OutboxMessage).filter_by(subject='waitlisted').count(), 1)
 
     def test_acceptance_sends_nothing_unless_asked(self):
         self.seed_static_data()

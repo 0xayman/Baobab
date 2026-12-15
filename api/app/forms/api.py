@@ -1464,6 +1464,9 @@ class FormResponseVersionsAPI(restful.Resource):
             if (response.user_id != g.current_user['id']
                     and not can_view_form_responses(response.form)):
                 return errors.FORBIDDEN
+            if (response.user_id != g.current_user['id']
+                    and own_papers.is_own_paper(response.linked_response, response.form.event_id)):
+                return own_papers.OWN_PAPER
             removed = form_versions.removed_questions(response)
             return [form_versions.serialize_version(v, removed) for v in response.versions], 200
 
@@ -1471,6 +1474,14 @@ class FormResponseVersionsAPI(restful.Resource):
             LOGGER.error(f"Error listing versions of response {response_id}: {str(e)}")
             LOGGER.error(traceback.format_exc())
             return errors.DB_NOT_AVAILABLE
+
+
+class FormSettingsRegistryAPI(restful.Resource):
+    """GET: the decisions, event roles and form settings the form editor offers."""
+
+    @auth_required
+    def get(self):
+        return settings_registry.describe(), 200
 
 
 class FormResponseVersionFilesAPI(restful.Resource):
@@ -1488,6 +1499,9 @@ class FormResponseVersionFilesAPI(restful.Resource):
             if (response.user_id != g.current_user['id']
                     and not can_view_form_responses(response.form)):
                 return errors.FORBIDDEN
+            if (response.user_id != g.current_user['id']
+                    and own_papers.is_own_paper(response.linked_response, response.form.event_id)):
+                return own_papers.OWN_PAPER
             language = request.args.get('language') or response.language or 'en'
             entries = version_files.version_files(response, version, language)
             if entries is None:

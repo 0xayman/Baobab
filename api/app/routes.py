@@ -177,6 +177,7 @@ rest_api.add_resource(invitation_letter_api.InvitationLetterAvailableAPI, '/api/
 rest_api.add_resource(forms_api.FormListAPI, '/api/v1/forms')
 rest_api.add_resource(forms_api.FormAPI, '/api/v1/forms/<int:form_id>')
 rest_api.add_resource(forms_api.FormStructureAPI, '/api/v1/forms/<int:form_id>/structure')
+rest_api.add_resource(forms_api.FormSettingsRegistryAPI, '/api/v1/form-settings')
 rest_api.add_resource(forms_api.FormResponseAPI,
     '/api/v1/forms/<int:form_id>/responses',
     '/api/v1/forms/<int:form_id>/response')
