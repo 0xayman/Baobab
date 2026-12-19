@@ -2047,5 +2047,6 @@
     "Reopens the response for its author": "Rouvre la réponse pour son auteur",
     "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.": "Si une décision rouvre la réponse, une réponse soumise est verrouillée jusqu’à ce qu’une de ces décisions soit prise.",
     "Decision": "Décision",
-    "{{date}} is required": "{{date}} est obligatoire"
+    "{{date}} is required": "{{date}} est obligatoire",
+    "This decision is on “{{title}}”.": "Cette décision porte sur « {{title}} »."
 }

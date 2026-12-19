@@ -294,6 +294,16 @@ class EventStatus extends Component {
     }
   };
 
+  // An author with several papers is told which one the decision is on.
+  namePaper = (definition, event) => {
+    const title = event.status.outcome_paper_title;
+    if (!title) return definition;
+    return {
+      ...definition,
+      longText: `${definition.longText} ${this.props.t("This decision is on “{{title}}”.", { title })}`,
+    };
+  };
+
   applicationClosedStatus = (event) => {
     if (event.status.application_status === "Submitted") {
       return {
@@ -472,7 +482,7 @@ class EventStatus extends Component {
     }
 
     if (event.status.outcome_status) {
-      return this.withSubmissionLink(this.outcomeStatus(event), event);
+      return this.withSubmissionLink(this.namePaper(this.outcomeStatus(event), event), event);
     }
 
     if (event.is_application_open) {

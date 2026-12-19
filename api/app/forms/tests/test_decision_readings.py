@@ -22,12 +22,26 @@ class DecisionReadingsTest(PaperDecisionTestCase):
         self._decide('ACCEPT_W_REVISION', self.paper_id)
         self.assertEqual(self._card()['outcome_status'], 'ACCEPT_W_REVISION')
 
-    def test_the_card_shows_no_decision_for_several_papers(self):
+    def test_the_card_names_the_paper_for_several_papers(self):
         self.seed_static_data()
         self._decide('REJECTED', self.paper_id)
         self._submit_paper('Another paper')
         card = self._card()
+        self.assertEqual(card['outcome_status'], 'REJECTED')
+        self.assertEqual(card['outcome_paper_title'], 'First title')
+
+    def test_the_card_does_not_name_an_only_paper(self):
+        self.seed_static_data()
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self.assertIsNone(self._card()['outcome_paper_title'])
+
+    def test_the_card_shows_no_unlinked_decision_for_several_papers(self):
+        self.seed_static_data()
+        self._submit_paper('Another paper')
+        self.assertEqual(self._decide('REJECTED'), 201)
+        card = self._card()
         self.assertIsNone(card['outcome_status'])
+        self.assertIsNone(card['outcome_paper_title'])
         self.assertEqual(card['application_status'], 'Submitted')
 
     def test_the_response_list_shows_each_papers_decision(self):
