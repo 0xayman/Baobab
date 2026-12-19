@@ -2047,5 +2047,6 @@
     "Decision on your submission to {{event}}: {{decision}}.": "Decision on your submission to {{event}}: {{decision}}.",
     "Reopens the response for its author": "Reopens the response for its author",
     "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.": "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.",
-    "Decision": "Decision"
+    "Decision": "Decision",
+    "{{date}} is required": "{{date}} is required"
 }

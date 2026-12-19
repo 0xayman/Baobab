@@ -39,8 +39,9 @@ class EventRepository(BaseRepository):
 
     @staticmethod
     def get_upcoming_for_organisation(organisation_id):
+        # An event with no end date, such as a journal, is ongoing.
         return db.session.query(Event)\
-                         .filter(or_(Event.end_date >= datetime.now(), Event.event_type == EventType.JOURNAL))\
+                         .filter(or_(Event.end_date >= datetime.now(), Event.end_date.is_(None)))\
                          .filter_by(organisation_id=organisation_id)\
                          .all()
 

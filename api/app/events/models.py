@@ -5,6 +5,7 @@ import pytz
 
 from app import db
 from app.utils.datetime_utils import event_local_to_utc
+from app.events import date_presets
 from enum import Enum
 
 class EventType(Enum):
@@ -122,7 +123,7 @@ class Event(db.Model):
         uses_new_forms=True
     ):
         self.start_date = start_date
-        self.end_date = None if event_type == EventType.JOURNAL else end_date
+        self.end_date = None if date_presets.is_open_ended(event_type) else end_date
         self.key = key
         self.organisation_id = organisation_id
         self.email_from = email_from

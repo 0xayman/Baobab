@@ -5,6 +5,7 @@ const baseUrl = process.env.REACT_APP_API_URL;
 
 export const eventService = {
   getEvent,
+  getDatePresets,
   create,
   update,
   getEvents,
@@ -17,6 +18,15 @@ export const eventService = {
   updateResourceLink,
   deleteResourceLink
 };
+
+// Which dates an event of each type has: {TYPE: {phases, open_ended, names}}.
+// Null when they can't be loaded.
+export function getDatePresets() {
+  return axios
+    .get(baseUrl + `/api/v1/event-date-presets`, { headers: authHeader() })
+    .then(response => response.data)
+    .catch(() => null);
+}
 
 export function getEvent(event_id) {
   return axios
