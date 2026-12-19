@@ -63,6 +63,7 @@ from app.reviews.repository import ReviewConfigurationRepository as review_confi
 from app.forms import system as form_system
 from app.forms import stats as form_stats
 from app.forms import decision_options
+from app.events import date_presets
 
 def status_info(status, language=None):
     if status is None:
@@ -299,95 +300,13 @@ def get_user_event_response_status(user_id, event_id):
     _log_application_status('not available')
     return "Application not available"
 
-def make_journal_event(
-    names,
-    descriptions,
-    start_date,
-    key,
-    organisation_id,
-    email_from,
-    url,
-    event_type,
-    travel_grant,
-    miniconf_url=None,
-    contact_email=None,
-    image=None,
-    timezone='UTC',
-    checkin_mode='per_event',
-    languages=None):
-    return Event(
-                names=names,
-                descriptions=descriptions,
-                start_date=start_date,
-                end_date=None,
-                key=key,
-                organisation_id=organisation_id,
-                email_from=email_from,
-                url=url,
-                application_open=None,
-                application_close=None,
-                review_open=None,
-                review_close=None,
-                selection_open=None,
-                selection_close=None,
-                offer_open=None,
-                offer_close=None,
-                registration_open=None,
-                registration_close=None,
-                event_type=event_type,
-                travel_grant=travel_grant,
-                miniconf_url=miniconf_url,
-                contact_email=contact_email,
-                image=image,
-                timezone=timezone,
-                checkin_mode=checkin_mode,
-                languages=languages
-    )
+class EventDatePresetsAPI(restful.Resource):
+    """GET: which dates an event of each type has, for the event settings page."""
 
-def update_journal_event(
-    event,
-    names,
-    descriptions,
-    start_date,
-    key,
-    organisation_id,
-    email_from,
-    url,
-    event_type,
-    travel_grant,
-    miniconf_url=None,
-    contact_email=None,
-    image=None,
-    timezone='UTC',
-    checkin_mode='per_event'):
-    return event.update(
-                names=names,
-                descriptions=descriptions,
-                start_date=start_date,
-                end_date=None,
-                key=key,
-                organisation_id=organisation_id,
-                email_from=email_from,
-                url=url,
-                application_open=None,
-                application_close=None,
-                review_open=None,
-                review_close=None,
-                selection_open=None,
-                selection_close=None,
-                offer_open=None,
-                offer_close=None,
-                registration_open=None,
-                registration_close=None,
-                event_type=event_type,
-                travel_grant=travel_grant,
-                miniconf_url=miniconf_url,
-                contact_email=contact_email,
-                image=image,
-                timezone=timezone,
-                checkin_mode=checkin_mode
-    )
-  
+    def get(self):
+        return date_presets.describe(), 200
+
+
 class EventAPI(EventMixin, restful.Resource):
     @auth_required
     def get(self):
@@ -437,71 +356,43 @@ class EventAPI(EventMixin, restful.Resource):
         if set(args['name']) != set(languages):
             return EVENT_TRANSLATION_LANGUAGES_MISMATCH
 
-        if (not (args['end_date'] and
-            args['application_open'] and
-            args['application_close'] and
-            args['review_open'] and
-            args['review_close'] and
-            args['selection_open'] and
-            args['selection_close'] and
-            args['offer_open'] and
-            args['offer_close'] and
-            args['registration_open'] and
-            args['registration_close'])) and (EventType[args['event_type'].upper()] != EventType.JOURNAL):
+        event_type = EventType[args['event_type'].upper()]
+        if not all(args[field] for field in date_presets.required_dates(event_type)):
             return EVENT_MUST_HAVE_DATES
+        args.update(date_presets.stored_dates(event_type, args))
         
         _, group_id, error = _resolve_event_group(args['organisation_id'])
         if error:
             return error
 
-        if EventType[args['event_type'].upper()] == EventType.JOURNAL:
-            event = make_journal_event(
-                args['name'],
-                args['description'],
-                args['start_date'],
-                args['key'],
-                args['organisation_id'],
-                args['email_from'],
-                args['url'],
-                EventType[args['event_type'].upper()],
-                args['travel_grant'],
-                args['miniconf_url'],
-                args['contact_email'],
-                args['image'],
-                timezone=timezone,
-                checkin_mode=checkin_mode,
-                languages=languages
-            )
-
-        else:
-            event = Event(
-                args['name'],
-                args['description'],
-                args['start_date'],
-                args['end_date'],
-                args['key'],
-                args['organisation_id'],
-                args['email_from'],
-                args['url'],
-                args['application_open'],
-                args['application_close'],
-                args['review_open'],
-                args['review_close'],
-                args['selection_open'],
-                args['selection_close'],
-                args['offer_open'],
-                args['offer_close'],
-                args['registration_open'],
-                args['registration_close'],
-                EventType[args['event_type'].upper()],
-                args['travel_grant'],
-                args['miniconf_url'],
-                args['contact_email'],
-                args['image'],
-                timezone=timezone,
-                checkin_mode=checkin_mode,
-                languages=languages
-            )
+        event = Event(
+            args['name'],
+            args['description'],
+            args['start_date'],
+            args['end_date'],
+            args['key'],
+            args['organisation_id'],
+            args['email_from'],
+            args['url'],
+            args['application_open'],
+            args['application_close'],
+            args['review_open'],
+            args['review_close'],
+            args['selection_open'],
+            args['selection_close'],
+            args['offer_open'],
+            args['offer_close'],
+            args['registration_open'],
+            args['registration_close'],
+            EventType[args['event_type'].upper()],
+            args['travel_grant'],
+            args['miniconf_url'],
+            args['contact_email'],
+            args['image'],
+            timezone=timezone,
+            checkin_mode=checkin_mode,
+            languages=languages
+        )
 
         event.event_group_id = group_id
         if venue_map_present:
@@ -546,18 +437,10 @@ class EventAPI(EventMixin, restful.Resource):
         if checkin_mode not in ('per_event', 'daily'):
             return INVALID_CHECKIN_MODE
 
-        if (not (args['end_date'] and
-            args['application_open'] and
-            args['application_close'] and
-            args['review_open'] and
-            args['review_close'] and
-            args['selection_open'] and
-            args['selection_close'] and
-            args['offer_open'] and
-            args['offer_close'] and
-            args['registration_open'] and
-            args['registration_close'])) and (EventType[args['event_type'].upper()] != EventType.JOURNAL):
+        event_type = EventType[args['event_type'].upper()]
+        if not all(args[field] for field in date_presets.required_dates(event_type)):
             return EVENT_MUST_HAVE_DATES
+        args.update(date_presets.stored_dates(event_type, args))
         
         group_present, group_id, error = _resolve_event_group(args['organisation_id'])
         if error:
@@ -567,52 +450,33 @@ class EventAPI(EventMixin, restful.Resource):
         if venue_map_error:
             return venue_map_error
 
-        if EventType[args['event_type'].upper()] == EventType.JOURNAL:
-            update_journal_event(
-                event,
-                args['name'],
-                args['description'],
-                args['start_date'],
-                args['key'],
-                args['organisation_id'],
-                args['email_from'],
-                args['url'],
-                EventType[args['event_type'].upper()],
-                args['travel_grant'],
-                args['miniconf_url'],
-                args['contact_email'],
-                args['image'],
-                timezone=timezone,
-                checkin_mode=checkin_mode
-            )
-        else:
-            event.update(
-                args['name'],
-                args['description'],
-                args['start_date'],
-                args['end_date'],
-                args['key'],
-                args['organisation_id'],
-                args['email_from'],
-                args['url'],
-                args['application_open'],
-                args['application_close'],
-                args['review_open'],
-                args['review_close'],
-                args['selection_open'],
-                args['selection_close'],
-                args['offer_open'],
-                args['offer_close'],
-                args['registration_open'],
-                args['registration_close'],
-                EventType[args['event_type'].upper()],
-                args['travel_grant'],
-                args['miniconf_url'],
-                args['contact_email'],
-                args['image'],
-                timezone=timezone,
-                checkin_mode=checkin_mode
-            )
+        event.update(
+            args['name'],
+            args['description'],
+            args['start_date'],
+            args['end_date'],
+            args['key'],
+            args['organisation_id'],
+            args['email_from'],
+            args['url'],
+            args['application_open'],
+            args['application_close'],
+            args['review_open'],
+            args['review_close'],
+            args['selection_open'],
+            args['selection_close'],
+            args['offer_open'],
+            args['offer_close'],
+            args['registration_open'],
+            args['registration_close'],
+            EventType[args['event_type'].upper()],
+            args['travel_grant'],
+            args['miniconf_url'],
+            args['contact_email'],
+            args['image'],
+            timezone=timezone,
+            checkin_mode=checkin_mode
+        )
         if group_present:
             event.event_group_id = group_id
         if venue_map_present:

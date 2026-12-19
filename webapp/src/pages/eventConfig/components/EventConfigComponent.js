@@ -18,14 +18,6 @@ const OFFER_DATES = ["offer_open", "offer_close"];
 const REGISTRATION_DATES = ["registration_open", "registration_close"];
 const EVENT_DATES = ["start_date", "end_date"];
 const ALL_DATE_FIELDS = [APPLICATION_DATES, REVIEW_DATES, SELECTION_DATES, OFFER_DATES, REGISTRATION_DATES, EVENT_DATES];
-const REQUIRED_DATE_FIELDS_BY_EVENT = {
-      "EVENT": ALL_DATE_FIELDS,
-      "PROGRAMME": ALL_DATE_FIELDS,
-      "AWARD": [APPLICATION_DATES, REVIEW_DATES, SELECTION_DATES, OFFER_DATES],
-      "CALL": [APPLICATION_DATES, REVIEW_DATES, SELECTION_DATES],
-      // A journal has only a start date; its other dates stay far in the future.
-      "JOURNAL": [["start_date"]]
-    }
 const DATE_NAMES = {
       "application_open": "Application Open",
       "application_close": "Application Close",
@@ -40,10 +32,8 @@ const DATE_NAMES = {
       "start_date": "Event Start Date",
       "end_date": "Event End Date"
   }
-// Names that differ for a journal.
-const JOURNAL_DATE_NAMES = {
-      "start_date": "Journal Start Date"
-  }
+// Which dates each event type has comes from the server (date presets).
+const NO_PRESET = { phases: [], open_ended: false, names: {} };
 
 class EventConfigComponent extends Component {
   constructor(props) {
@@ -100,17 +90,24 @@ class EventConfigComponent extends Component {
         this.setState({ eventGroups: result.data || [] });
       }
     });
+    const presets = eventService.getDatePresets().then(datePresets => {
+      this.setState({ datePresets: datePresets || {} });
+      return datePresets || {};
+    });
     if (this.props.event) {
-      eventService.getEvent(this.props.event.id).then(result => {
+      Promise.all([eventService.getEvent(this.props.event.id), presets]).then(([result, datePresets]) => {
         this.setState({
           loading: false,
           updatedEvent: this.stripTimeFromDates(result.event), //dates come back from database with times; strip to ensure proper rendering in datetimepickers
           error: result.error,
-          requiredDateFields: REQUIRED_DATE_FIELDS_BY_EVENT[result.event.event_type]
+          requiredDateFields: result.event ? this.presetFor(result.event.event_type, datePresets).phases : []
         });
       });
     }
   }
+
+  presetFor = (eventType, datePresets = this.state.datePresets) =>
+    (datePresets && datePresets[eventType]) || NO_PRESET;
 
   stripTimeFromDates = event => {
     const u = {...event}
@@ -367,42 +364,32 @@ class EventConfigComponent extends Component {
       errors.push(this.props.t("Event website is required")); //TODO: check if valid URL?
     }
     
-    if (this.state.updatedEvent.event_type === "JOURNAL" && !this.state.updatedEvent.start_date) {
-      errors.push(this.props.t("Journal start date is required"));
+    const preset = this.presetFor(this.state.updatedEvent.event_type);
+    const event = this.state.updatedEvent;
+    // An event with no end date has only its start date to go by.
+    if (preset.open_ended && !event.start_date) {
+      errors.push(this.props.t("{{date}} is required", { date: this.props.t(this.dateName("start_date")) }));
     }
 
-    if (this.state.updatedEvent.event_type !== "JOURNAL") {
-      
-      if (this.state.isNewEvent && this.state.updatedEvent.application_open < new Date().toISOString().slice(0,10) ) {
-        errors.push(this.props.t("Application open date cannot be in the past"));
-      }
-
-      //check date ranges
-      if (this.state.updatedEvent.application_open >= this.state.updatedEvent.application_close) {
-        errors.push(this.props.t("Application close date must be after application open date"));
-      }
-      if (this.state.updatedEvent.review_open >= this.state.updatedEvent.review_close) {
-        errors.push(this.props.t("Review close date must be after review open date"));
-      }
-      if (this.state.updatedEvent.selection_open >= this.state.updatedEvent.selection_close) {
-        errors.push(this.props.t("Selection close date must be after selection open date"));
-      }
-      if (this.state.requiredDateFields.includes('offer_open') && this.state.requiredDateFields.includes('offer_close')) {
-        if (this.state.updatedEvent.offer_open >= this.state.updatedEvent.offer_close) {
-          errors.push(this.props.t("Offer close date must be after offer open date"));
-        }
-      }
-      if (this.state.requiredDateFields.includes('registration_open') && this.state.requiredDateFields.includes('registration_close')) {
-        if (this.state.updatedEvent.registration_open >= this.state.updatedEvent.registration_close) {
-          errors.push(this.props.t("Registration close date must be after registration open date"));
-        }
-      }
-      if (this.state.requiredDateFields.includes('start_date') && this.state.requiredDateFields.includes('end_date')) {
-        if (this.state.updatedEvent.start_date >= this.state.updatedEvent.end_date) {
-          errors.push(this.props.t("Event end date must be after event start date"));
-        }
-      }
+    const hasDate = field => preset.phases.some(phase => phase.includes(field));
+    if (hasDate("application_open") && this.state.isNewEvent && event.application_open < new Date().toISOString().slice(0,10)) {
+      errors.push(this.props.t("Application open date cannot be in the past"));
     }
+
+    // Each open and close pair the event type has must be in order.
+    const RANGE_ERRORS = {
+      application_open: "Application close date must be after application open date",
+      review_open: "Review close date must be after review open date",
+      selection_open: "Selection close date must be after selection open date",
+      offer_open: "Offer close date must be after offer open date",
+      registration_open: "Registration close date must be after registration open date",
+      start_date: "Event end date must be after event start date",
+    };
+    preset.phases.filter(phase => phase.length === 2).forEach(([open, close]) => {
+      if (event[open] >= event[close] && RANGE_ERRORS[open]) {
+        errors.push(this.props.t(RANGE_ERRORS[open]));
+      }
+    });
     return errors;
   };
 
@@ -461,7 +448,7 @@ class EventConfigComponent extends Component {
   }
 
   setRequiredDateFields = (event_type) => {
-    const requiredDateFields = REQUIRED_DATE_FIELDS_BY_EVENT[event_type];
+    const requiredDateFields = this.presetFor(event_type).phases;
 
     this.setState({
       requiredDateFields: requiredDateFields,
@@ -478,17 +465,13 @@ class EventConfigComponent extends Component {
         } 
         
       });
-      if (this.state.updatedEvent.event_type === "JOURNAL") {
-        u.application_open = new Date("2000-12-31").toISOString().slice(0,10);
-      }
       this.updateEventState(u);
     }
   );
 }
 
   dateName = (field) => {
-    const names = this.state.updatedEvent.event_type === "JOURNAL" ? { ...DATE_NAMES, ...JOURNAL_DATE_NAMES } : DATE_NAMES;
-    return names[field];
+    return this.presetFor(this.state.updatedEvent.event_type).names[field] || DATE_NAMES[field];
   }
 
   renderDatePicker = (field) => (
