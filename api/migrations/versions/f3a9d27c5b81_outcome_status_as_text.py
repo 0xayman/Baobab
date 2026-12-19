@@ -16,8 +16,9 @@ down_revision = 'e8a31f0c7b52'
 
 from alembic import op
 
-# Every status the enum could hold, for the downgrade.
-STATUSES = ('ACCEPTED', 'REJECTED', 'WAITLIST', 'REVIEW', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT')
+# The values the enum held before this migration (a4662031beca and
+# 5ae904193a05), for the downgrade. REVIEW was never one of them.
+STATUSES = ('ACCEPTED', 'REJECTED', 'WAITLIST', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT')
 
 
 def upgrade():
