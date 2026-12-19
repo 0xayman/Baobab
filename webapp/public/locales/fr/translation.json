@@ -2048,5 +2048,6 @@
     "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.": "Si une décision rouvre la réponse, une réponse soumise est verrouillée jusqu’à ce qu’une de ces décisions soit prise.",
     "Decision": "Décision",
     "{{date}} is required": "{{date}} est obligatoire",
-    "This decision is on “{{title}}”.": "Cette décision porte sur « {{title}} »."
+    "This decision is on “{{title}}”.": "Cette décision porte sur « {{title}} ».",
+    "The event's dates could not be loaded. Reload the page and try again.": "Les dates de l'événement n'ont pas pu être chargées. Rechargez la page et réessayez."
 }

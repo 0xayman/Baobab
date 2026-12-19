@@ -90,8 +90,15 @@ class EventConfigComponent extends Component {
         this.setState({ eventGroups: result.data || [] });
       }
     });
+    // Until the presets arrive (or if they can't be loaded) datePresets stays
+    // null: no dates are filled in for a chosen event type, and the event
+    // can't be saved, so it never gets placeholder dates by mistake.
     const presets = eventService.getDatePresets().then(datePresets => {
-      this.setState({ datePresets: datePresets || {} });
+      this.setState({ datePresets }, () => {
+        if (datePresets && this.state.isNewEvent && this.state.updatedEvent.event_type) {
+          this.setRequiredDateFields(this.state.updatedEvent.event_type);
+        }
+      });
       return datePresets || {};
     });
     if (this.props.event) {
@@ -365,6 +372,10 @@ class EventConfigComponent extends Component {
       errors.push(this.props.t("Event website is required")); //TODO: check if valid URL?
     }
     
+    if (!this.state.datePresets) {
+      errors.push(this.props.t("The event's dates could not be loaded. Reload the page and try again."));
+      return errors;
+    }
     const preset = this.presetFor(this.state.updatedEvent.event_type);
     const event = this.state.updatedEvent;
     // An event with no end date has only its start date to go by.
@@ -456,6 +467,9 @@ class EventConfigComponent extends Component {
   }
 
   setRequiredDateFields = (event_type) => {
+    // Without the presets, which dates the type has is unknown; they are set
+    // once the presets arrive.
+    if (!this.state.datePresets) return;
     const requiredDateFields = this.presetFor(event_type).phases;
 
     this.setState({
