@@ -62,8 +62,9 @@ from app.reviews.repository import ReviewRepository as review_repository
 from app.reviews.repository import ReviewConfigurationRepository as review_config_repository
 from app.forms import system as form_system
 from app.forms import stats as form_stats
+from app.forms import decision_options
 
-def status_info(status):
+def status_info(status, language=None):
     if status is None:
         return None
 
@@ -73,6 +74,9 @@ def status_info(status):
         'registration_status': status.registration_status,
         'offer_status': status.offer_status,
         'outcome_status': status.outcome_status,
+        # The form's own name for the decision, or None for the default wording.
+        'outcome_label': (decision_options.option_label(status.decision_form, status.outcome_status, language)
+                          if status.outcome_status else None),
         'is_event_attendee': status.is_event_attendee,
         'survey_status': status.survey_status
     }
@@ -160,7 +164,7 @@ def event_info(user_id, event, status, language):
         'end_date': event.end_date.strftime("%d %B %Y") if event.end_date is not None else None,
         'application_open_date': event.application_open.strftime("%d %B %Y") if event.application_open is not None else None,
         'application_close_date': event.application_close.strftime("%d %B %Y") if event.application_close is not None else None,
-        'status': status_info(status),
+        'status': status_info(status, language),
         'email_from': event.email_from,
         'contact_email': event.contact_email,
         'image': event.image,

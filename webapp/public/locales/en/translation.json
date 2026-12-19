@@ -2041,5 +2041,8 @@
     "The response has been submitted before": "The response has been submitted before",
     "The response has not been submitted yet": "The response has not been submitted yet",
     "Choose at least one decision - until then this condition restricts nothing.": "Choose at least one decision - until then this condition restricts nothing.",
-    "No longer in the form": "No longer in the form"
+    "No longer in the form": "No longer in the form",
+    "Name shown": "Name shown",
+    "A decision without a name of its own is shown with its default name.": "A decision without a name of its own is shown with its default name.",
+    "Decision on your submission to {{event}}: {{decision}}.": "Decision on your submission to {{event}}: {{decision}}."
 }

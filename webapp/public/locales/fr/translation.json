@@ -2040,5 +2040,8 @@
     "The response has been submitted before": "La réponse a déjà été soumise",
     "The response has not been submitted yet": "La réponse n’a pas encore été soumise",
     "Choose at least one decision - until then this condition restricts nothing.": "Choisissez au moins une décision ; d’ici là, cette condition ne restreint rien.",
-    "No longer in the form": "Ne figure plus dans le formulaire"
+    "No longer in the form": "Ne figure plus dans le formulaire",
+    "Name shown": "Nom affiché",
+    "A decision without a name of its own is shown with its default name.": "Une décision sans nom propre est affichée sous son nom par défaut.",
+    "Decision on your submission to {{event}}: {{decision}}.": "Décision sur votre soumission à {{event}} : {{decision}}."
 }

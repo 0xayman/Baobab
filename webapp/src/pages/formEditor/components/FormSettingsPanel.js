@@ -45,7 +45,7 @@ const ReviewsRequiredField = ({ value, onChange, t }) => {
   );
 };
 
-const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
+const FormSettingsPanel = ({ form, onChange, onClose, t, eventId, languages = [] }) => {
   const [availableForms, setAvailableForms] = useState([]);
   const [loadingForms, setLoadingForms] = useState(false);
   const { decisions: DECISIONS, eventRoles, appliesTo } = useFormSettingsRegistry();
@@ -158,6 +158,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
               <h3 className={sectionHeadingCls}>{t('Decisions')}</h3>
               <p className="text-sm text-muted-foreground mb-3">
                 {t('The decisions that can be recorded on a response, and what recording each one does. With none chosen, no decision can be recorded.')}
+                {' '}{t('A decision without a name of its own is shown with its default name.')}
               </p>
               <div className="grid grid-cols-1 gap-3">
                 {DECISIONS.map(({ value, label }) => {
@@ -198,6 +199,24 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId }) => {
                             />
                             {t('Ends the review')}
                           </label>
+                          {languages.map(language => (
+                            <label key={language.code} className="flex items-center gap-2 text-xs text-muted-foreground w-full">
+                              <span className="w-28 shrink-0">{t('Name shown')} ({language.code})</span>
+                              <input
+                                type="text"
+                                maxLength={100}
+                                className="flex-1 px-2 py-1 border border-border rounded text-xs text-foreground"
+                                placeholder={t(label)}
+                                value={(option.label && option.label[language.code]) || ''}
+                                onChange={(e) => {
+                                  const names = { ...(option.label || {}), [language.code]: e.target.value };
+                                  if (!e.target.value.trim()) delete names[language.code];
+                                  const { label: _unused, ...rest } = option;
+                                  save(Object.keys(names).length ? { ...rest, label: names } : rest);
+                                }}
+                              />
+                            </label>
+                          ))}
                         </div>
                       )}
                     </div>

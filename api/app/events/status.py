@@ -18,7 +18,8 @@ class EventStatus():
                  outcome_status=None,
                  offer_status=None,
                  registration_status=None,
-                 survey_status=None):
+                 survey_status=None,
+                 decision_form=None):
         if invited_guest is None and registration_status is not None and offer_status is None:
             raise ValueError('Non-invited guest must have an offer to have a registration status')
 
@@ -31,6 +32,8 @@ class EventStatus():
         self.offer_status=offer_status
         self.outcome_status=outcome_status
         self.survey_status=survey_status
+        # The application form whose decision options name the outcome.
+        self.decision_form=decision_form
 
     @property
     def is_event_attendee(self):
@@ -124,8 +127,11 @@ def get_event_status(event_id, user_id):
     outcome = outcome_repository.get_latest_by_user_for_event(user_id, event_id)
     if outcome is None:
         outcome_status = None
+        decision_form = None
     else:
         outcome_status = outcome.status.name
+        decision_form = (outcome.form_response.form if outcome.form_response is not None
+                         else form_system.get_application_form(event_id) if uses_new_forms else None)
 
     offer = offer_repository.get_by_user_id_for_event(user_id, event_id)
     if offer is None:
@@ -151,4 +157,5 @@ def get_event_status(event_id, user_id):
                        outcome_status=outcome_status,
                        offer_status=offer_status,
                        registration_status=registration_status,
-                       survey_status=survey_status)
+                       survey_status=survey_status,
+                       decision_form=decision_form)

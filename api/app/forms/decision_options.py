@@ -1,9 +1,11 @@
 """The decision_options form setting: the decisions the editors of an
 application form can record on a response, each with what recording it does.
 
-    [{"status": "ACCEPT_W_REVISION", "notify": true, "final": false}, ...]
+    [{"status": "ACCEPT_W_REVISION", "notify": true, "final": false,
+      "label": {"en": "Minor revision", "fr": "Révision mineure"}}, ...]
 
-`status` is an outcome status name. `notify` says whether the applicant is
+`status` is an outcome status name. `label`, optional, names the decision in
+each of the event's languages; without it the decision's default name is used. `notify` says whether the applicant is
 emailed unless the editor chooses otherwise. `final` says whether the decision
 ends the response's review, so that it leaves the review queues and counts.
 
@@ -21,21 +23,37 @@ DECISIONS = ['ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTE
 assert set(DECISIONS) == set(Status.__members__) - {Status.REVIEW.name}
 
 _FLAGS = ('notify', 'final')
+LABEL = 'label'
+MAX_LABEL_LENGTH = 100
 
 
-def option(status, notify=False, final=False):
-    return {'status': status, 'notify': notify, 'final': final}
+def option(status, notify=False, final=False, label=None):
+    entry = {'status': status, 'notify': notify, 'final': final}
+    if label:
+        entry[LABEL] = dict(label)
+    return entry
+
+
+def _label_error(label):
+    if label is None:
+        return None
+    if not isinstance(label, dict) or not all(
+            isinstance(language, str) and language.strip()
+            and isinstance(text, str) and 0 < len(text.strip()) <= MAX_LABEL_LENGTH
+            for language, text in label.items()):
+        return 'label must map each language code to a name of 1 to {} characters'.format(MAX_LABEL_LENGTH)
+    return None
 
 
 def _option_error(entry):
     if not isinstance(entry, dict) or entry.get('status') not in DECISIONS:
         return 'each needs a status from: {}'.format(', '.join(DECISIONS))
-    if set(entry) - {'status', *_FLAGS}:
-        return 'each may only have status, {}'.format(' and '.join(_FLAGS))
+    if set(entry) - {'status', LABEL, *_FLAGS}:
+        return 'each may only have status, {} and {}'.format(', '.join(_FLAGS), LABEL)
     for flag in _FLAGS:
         if not isinstance(entry.get(flag, False), bool):
             return '{} must be true or false'.format(flag)
-    return None
+    return _label_error(entry.get(LABEL))
 
 
 def validate_decision_options(settings):
@@ -59,7 +77,8 @@ def validate_decision_options(settings):
 
 def decision_options(form):
     """The decisions `form` offers, in the order it lists them."""
-    return [option(entry['status'], bool(entry.get('notify')), bool(entry.get('final')))
+    return [option(entry['status'], bool(entry.get('notify')), bool(entry.get('final')),
+                   {k: v.strip() for k, v in (entry.get(LABEL) or {}).items()})
             for entry in (form.settings or {}).get(SETTING) or []]
 
 
@@ -71,3 +90,14 @@ def decision_option(form, status_name):
 def final_statuses(form):
     """The names of the decisions that end the review of `form`'s responses."""
     return {entry['status'] for entry in decision_options(form) if entry['final']}
+
+
+def option_label(form, status_name, language=None):
+    """The name `form` gives the decision `status_name`: in `language` if it
+    has one, otherwise in any language it has. None when the form gives the
+    decision no name of its own, so the default name applies."""
+    entry = decision_option(form, status_name) if form is not None else None
+    labels = (entry or {}).get(LABEL) or {}
+    if not labels:
+        return None
+    return labels.get(language) or next(iter(labels.values()))

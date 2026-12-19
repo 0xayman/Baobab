@@ -1,6 +1,7 @@
 """The decision_options form setting and changing a paper's decision."""
 from app import db
-from app.forms.decision_options import decision_options, final_statuses, option, validate_decision_options
+from app.forms.decision_options import (decision_options, final_statuses, option, option_label,
+                                        validate_decision_options)
 from app.forms.models import Form
 from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 from app.outcome.models import Outcome
@@ -113,3 +114,55 @@ class DecisionOptionsTest(PaperDecisionTestCase):
         self.assertEqual(self._unallocated(), 0)
         self._decide('ACCEPT_W_REVISION', self.paper_id)
         self.assertEqual(self._unallocated(), 1)
+
+
+class DecisionLabelTest(PaperDecisionTestCase):
+    """A decision option may name itself in each language; authors see that name."""
+
+    LABEL = {'en': 'Minor revision', 'fr': 'Révision mineure'}
+
+    def _name_revision(self):
+        form = db.session.query(Form).get(self.paper_form_id)
+        form.settings = dict(form.settings or {}, decision_options=[
+            option('ACCEPTED', final=True), option('ACCEPT_W_REVISION', notify=True, label=self.LABEL)])
+        db.session.commit()
+
+    def test_validation(self):
+        def error(label):
+            return validate_decision_options({'decision_options': [
+                {'status': 'ACCEPTED', 'label': label}]})
+
+        self.assertIsNone(error(self.LABEL))
+        self.assertIsNone(error({}))
+        self.assertIsNotNone(error('Minor revision'))
+        self.assertIsNotNone(error({'en': ''}))
+        self.assertIsNotNone(error({'en': '   '}))
+        self.assertIsNotNone(error({'en': 5}))
+        self.assertIsNotNone(error({'en': 'x' * 101}))
+
+    def test_label_in_the_readers_language_else_any(self):
+        self.seed_static_data()
+        self._name_revision()
+        form = db.session.query(Form).get(self.paper_form_id)
+        self.assertEqual(option_label(form, 'ACCEPT_W_REVISION', 'fr'), 'Révision mineure')
+        self.assertEqual(option_label(form, 'ACCEPT_W_REVISION', 'pt'), 'Minor revision')
+        self.assertIsNone(option_label(form, 'ACCEPTED', 'en'))
+        self.assertIsNone(option_label(form, 'REJECTED', 'en'))
+        self.assertIsNone(option_label(None, 'ACCEPTED', 'en'))
+
+    def test_author_list_and_event_card_carry_the_label(self):
+        self.seed_static_data()
+        self._name_revision()
+        self.assertEqual(self._decide('ACCEPT_W_REVISION', self.paper_id), 201)
+
+        status, data = self._json('get', '/api/v1/forms/{}/responses?language=fr'.format(self.paper_form_id),
+                                  self.author_headers)
+        self.assertEqual(status, 200, data)
+        paper = next(r for r in data['responses'] if r['id'] == self.paper_id)
+        self.assertEqual(paper['decision']['label'], 'Révision mineure')
+
+        status, data = self._json('get', '/api/v1/event-by-key?event_key=ROUNDS2026&language=en',
+                                  self.author_headers)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data['status']['outcome_status'], 'ACCEPT_W_REVISION')
+        self.assertEqual(data['status']['outcome_label'], 'Minor revision')
