@@ -18,7 +18,6 @@ from app.forms.models import (
 from app.forms.visibility import VisibilityEvaluator
 from app.forms.system import review_setting, APPLICATION
 from app.forms.review_serializers import identifiers, review_status, serialize_review
-from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.forms.stats import count_unallocated_reviews
 from app.forms import system as form_system
 from app.forms import lifecycle as form_lifecycle
@@ -36,7 +35,7 @@ from app.forms import review_rounds
 from app.forms import user_lookup
 from app.forms.mixins import (
     apply_form_type_defaults, validate_form_type_constraints,
-    form_admin_required, verify_form_event, verify_form_readable, is_admin_of_form,
+    form_admin_required, verify_form_readable, is_admin_of_form,
     can_view_form_responses
 )
 from app.utils.auth import auth_required, event_admin_required, review_manager_required, form_response_viewer_required
@@ -1247,7 +1246,7 @@ def _serialize_own_response(response):
     """A response as its owner sees it in their list: with its title (the
     answer to the review-identifier question, if the form has one) and its
     decision (the newest outcome linked to it), if any."""
-    outcome = outcome_repository.get_latest_for_response(response.id)
+    outcome = decisions.paper_decision(response.id)
     data = _with_lock(response, outcome.status.name if outcome is not None else None)
     language = request.args.get('language') or response.language or 'en'
     titles = identifiers(response, language)

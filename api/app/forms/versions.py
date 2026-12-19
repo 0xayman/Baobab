@@ -19,7 +19,7 @@ from app.forms.models import (
     FormQuestion, FormQuestionTranslation, FormResponseVersion,
     MULTI_CHOICE_QUESTION_TYPES, MULTI_VALUE_SEPARATOR
 )
-from app.outcome.repository import OutcomeRepository
+from app.outcome import decisions
 
 
 def snapshot_answers(response):
@@ -129,7 +129,7 @@ def is_repeat_submission(response):
     latest = latest_version(response.id)
     if latest is None or not same_answers(response, latest.answers, snapshot_answers(response)):
         return False
-    decision = OutcomeRepository.get_latest_for_response(response.id)
+    decision = decisions.paper_decision(response.id)
     if (decision is not None and response.submitted_timestamp is not None
             and decision.timestamp >= response.submitted_timestamp):
         return False

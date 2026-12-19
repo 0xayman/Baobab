@@ -12,7 +12,6 @@ from app import db
 from app.forms.decision_options import final_statuses
 from app.forms.models import FormResponse, FormResponseVersion
 from app.forms.system import review_setting
-from app.outcome.models import Outcome
 
 SETTING = 'review_each_version'
 
@@ -67,15 +66,10 @@ def closed_application_ids(review_form):
     final = final_statuses(review_form.linked_form)
     if not final:
         return set()
-    rows = (db.session.query(Outcome.form_response_id, Outcome.status)
-            .join(FormResponse, FormResponse.id == Outcome.form_response_id)
-            .filter(FormResponse.form_id == review_form.linked_form_id)
-            .order_by(Outcome.form_response_id, Outcome.timestamp, Outcome.id)
-            .all())
-    decisions = {}
-    for response_id, status in rows:
-        decisions[response_id] = status
-    return {response_id for response_id, status in decisions.items() if status.name in final}
+    from app.outcome.decisions import form_decisions
+    return {response_id for response_id, outcome
+            in form_decisions(review_form.linked_form_id).items()
+            if outcome.status.name in final}
 
 
 def without_closed(query, review_form, application):

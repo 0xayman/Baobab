@@ -1,4 +1,5 @@
 """Which decision each screen shows, worked out from the same outcome rows.
+Screens read decisions through the functions here.
 
 An outcome is recorded on a person in an event and, on the new forms, linked
 to the paper (application response) and version it decides. Two readings
@@ -42,6 +43,27 @@ def paper_decisions(response_ids):
     for outcome in rows:
         newest.setdefault(outcome.form_response_id, outcome)
     return newest
+
+
+def form_decisions(form_id):
+    """{response id: its newest linked outcome} for every paper of the form
+    that has one."""
+    newest = {}
+    rows = (db.session.query(Outcome)
+            .join(FormResponse, FormResponse.id == Outcome.form_response_id)
+            .filter(FormResponse.form_id == form_id)
+            .order_by(Outcome.timestamp.desc(), Outcome.id.desc()))
+    for outcome in rows:
+        newest.setdefault(outcome.form_response_id, outcome)
+    return newest
+
+
+def decided_versions(paper):
+    """The versions of `paper` that have a decision."""
+    rows = (db.session.query(Outcome.form_response_version)
+            .filter(Outcome.form_response_id == paper.id, Outcome.form_response_version != None)  # noqa: E711
+            .distinct())
+    return {version for (version,) in rows}
 
 
 def submitted_paper_ids(application_form, user_id):
