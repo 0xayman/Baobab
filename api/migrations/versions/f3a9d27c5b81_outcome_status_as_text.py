@@ -6,6 +6,7 @@ needs an ALTER TYPE migration. The enum type is dropped.
 
 Revision ID: f3a9d27c5b81
 Revises: e8a31f0c7b52
+Create Date: 2026-12-19 15:31:07.000000
 
 """
 
