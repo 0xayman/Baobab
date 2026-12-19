@@ -20,7 +20,8 @@ class EventStatus():
                  registration_status=None,
                  survey_status=None,
                  decision_form=None,
-                 decision_paper=None):
+                 decision_paper=None,
+                 several_submissions=False):
         if invited_guest is None and registration_status is not None and offer_status is None:
             raise ValueError('Non-invited guest must have an offer to have a registration status')
 
@@ -38,6 +39,8 @@ class EventStatus():
         # The paper the outcome is on, when the card must name it (the
         # person has several papers).
         self.decision_paper=decision_paper
+        # Whether the application form takes several responses per person.
+        self.several_submissions=several_submissions
 
     @property
     def is_event_attendee(self):
@@ -165,4 +168,5 @@ def get_event_status(event_id, user_id):
                        registration_status=registration_status,
                        survey_status=survey_status,
                        decision_form=decision_form,
-                       decision_paper=decision_paper)
+                       decision_paper=decision_paper,
+                       several_submissions=bool(app_form and app_form.multiple_responses))

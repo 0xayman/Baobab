@@ -89,6 +89,9 @@ def status_info(status, language=None):
         # The title of the paper the decision is on, when the person has
         # several papers; None otherwise.
         'outcome_paper_title': _paper_title(status.decision_paper, language),
+        # Whether the application form takes several responses per person,
+        # so the card can offer a new one.
+        'several_submissions': status.several_submissions,
         'is_event_attendee': status.is_event_attendee,
         'survey_status': status.survey_status
     }
