@@ -159,6 +159,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId, languages = []
               <p className="text-sm text-muted-foreground mb-3">
                 {t('The decisions that can be recorded on a response, and what recording each one does. With none chosen, no decision can be recorded.')}
                 {' '}{t('A decision without a name of its own is shown with its default name.')}
+                {' '}{t('If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.')}
               </p>
               <div className="grid grid-cols-1 gap-3">
                 {DECISIONS.map(({ value, label }) => {
@@ -177,7 +178,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId, languages = []
                         <input
                           type="checkbox"
                           checked={!!option}
-                          onChange={(e) => save(e.target.checked ? { status: value, notify: true, final: false } : null)}
+                          onChange={(e) => save(e.target.checked ? { status: value, notify: true, final: false, reopens_for_author: false } : null)}
                         />
                         {t(label)}
                       </label>
@@ -198,6 +199,14 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId, languages = []
                               onChange={(e) => save({ ...option, final: e.target.checked })}
                             />
                             {t('Ends the review')}
+                          </label>
+                          <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!option.reopens_for_author}
+                              onChange={(e) => save({ ...option, reopens_for_author: e.target.checked })}
+                            />
+                            {t('Reopens the response for its author')}
                           </label>
                           {languages.map(language => (
                             <label key={language.code} className="flex items-center gap-2 text-xs text-muted-foreground w-full">
@@ -220,35 +229,6 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId, languages = []
                         </div>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {appliesTo('lock_until_revision', form.form_type) && (
-            <section className="mb-8">
-              <h3 className={sectionHeadingCls}>{t('Lock until revision')}</h3>
-              <p className="text-sm text-muted-foreground mb-3">
-                {t('Once submitted, a response stays locked until its latest decision is one of these. With none chosen, there is no lock.')}
-              </p>
-              <div className="grid grid-cols-1 gap-2">
-                {DECISIONS.map(({ value, label }) => {
-                  const selected = form.settings.lock_until_revision || [];
-                  return (
-                    <label key={value} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(value)}
-                        onChange={(e) => handleSettingsChange(
-                          'lock_until_revision',
-                          e.target.checked
-                            ? DECISIONS.map(d => d.value).filter(v => v === value || selected.includes(v))
-                            : selected.filter(v => v !== value)
-                        )}
-                      />
-                      {t(label)}
-                    </label>
                   );
                 })}
               </div>

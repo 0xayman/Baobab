@@ -2,12 +2,16 @@
 application form can record on a response, each with what recording it does.
 
     [{"status": "ACCEPT_W_REVISION", "notify": true, "final": false,
+      "reopens_for_author": true,
       "label": {"en": "Minor revision", "fr": "Révision mineure"}}, ...]
 
 `status` is an outcome status name. `label`, optional, names the decision in
 each of the event's languages; without it the decision's default name is used. `notify` says whether the applicant is
 emailed unless the editor chooses otherwise. `final` says whether the decision
 ends the response's review, so that it leaves the review queues and counts.
+`reopens_for_author` says whether the decision lets the author edit and
+resubmit; when any option reopens, the form's submitted responses are locked
+until one that reopens is made on them (see revision_lock).
 
 A form offers exactly the decisions it lists; a form without the setting
 offers none.
@@ -22,13 +26,13 @@ SETTING = 'decision_options'
 DECISIONS = ['ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED', 'WAITLIST']
 assert set(DECISIONS) == set(Status.__members__) - {Status.REVIEW.name}
 
-_FLAGS = ('notify', 'final')
+_FLAGS = ('notify', 'final', 'reopens_for_author')
 LABEL = 'label'
 MAX_LABEL_LENGTH = 100
 
 
-def option(status, notify=False, final=False, label=None):
-    entry = {'status': status, 'notify': notify, 'final': final}
+def option(status, notify=False, final=False, label=None, reopens_for_author=False):
+    entry = {'status': status, 'notify': notify, 'final': final, 'reopens_for_author': reopens_for_author}
     if label:
         entry[LABEL] = dict(label)
     return entry
@@ -78,13 +82,19 @@ def validate_decision_options(settings):
 def decision_options(form):
     """The decisions `form` offers, in the order it lists them."""
     return [option(entry['status'], bool(entry.get('notify')), bool(entry.get('final')),
-                   {k: v.strip() for k, v in (entry.get(LABEL) or {}).items()})
+                   {k: v.strip() for k, v in (entry.get(LABEL) or {}).items()},
+                   bool(entry.get('reopens_for_author')))
             for entry in (form.settings or {}).get(SETTING) or []]
 
 
 def decision_option(form, status_name):
     """The form's option for `status_name`, or None when it doesn't offer it."""
     return next((entry for entry in decision_options(form) if entry['status'] == status_name), None)
+
+
+def reopening_statuses(form):
+    """The names of the decisions that reopen `form`'s responses for their authors."""
+    return {entry['status'] for entry in decision_options(form) if entry['reopens_for_author']}
 
 
 def final_statuses(form):

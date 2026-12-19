@@ -14,7 +14,7 @@ from copy import deepcopy
 from app import db
 from app.events.models import Event, EventType
 from app.forms import new_file_each_version, shared_reviews
-from app.forms import notifications, revision_lock
+from app.forms import notifications
 from app.forms.decision_options import DECISIONS, SETTING as DECISION_OPTIONS, option, validate_decision_options
 from app.forms.linked_display import LINKED_DISPLAY_KEY, validate_linked_display
 from app.forms.system import APPLICATION, REVIEW
@@ -69,7 +69,6 @@ FORM_SETTINGS = (
     FormSetting('review_each_version', (REVIEW,), _validate_review_each_version,
                 defaults={REVIEW: False}),
     FormSetting(DECISION_OPTIONS, (APPLICATION,), validate_decision_options),
-    FormSetting(revision_lock.SETTING, (APPLICATION,), revision_lock.validate_lock_until_revision),
 )
 
 _FORM_SETTINGS_BY_KEY = {setting.key: setting for setting in FORM_SETTINGS}
@@ -81,9 +80,11 @@ EVENT_TYPE_PRESETS = {
         APPLICATION: {
             notifications.SETTING: ['admin'],
             DECISION_OPTIONS: [
-                option('ACCEPTED', notify=True, final=True),
-                option('ACCEPT_W_REVISION', notify=True),
-                option('REJECT_W_ENCOURAGEMENT', notify=True),
+                # A submitted paper is locked until a revision is asked for
+                # or it is accepted (when the final files are uploaded).
+                option('ACCEPTED', notify=True, final=True, reopens_for_author=True),
+                option('ACCEPT_W_REVISION', notify=True, reopens_for_author=True),
+                option('REJECT_W_ENCOURAGEMENT', notify=True, reopens_for_author=True),
                 option('REJECTED', notify=True, final=True),
             ],
         },
