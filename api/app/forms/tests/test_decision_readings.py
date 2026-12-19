@@ -85,3 +85,20 @@ class DecisionReadingsTest(PaperDecisionTestCase):
         listed = self._listed()
         self.assertEqual(listed[self.paper_id]['decision']['status'], 'ACCEPTED')
         self.assertIsNone(listed[second_paper]['decision'])
+
+    def test_a_status_this_code_does_not_know_does_not_break_the_screens(self):
+        # For example one recorded by newer code before a rollback.
+        self.seed_static_data()
+        self.assertEqual(self._decide('ACCEPTED', self.paper_id), 201)
+        db.session.execute(db.text("UPDATE outcome SET status = 'MADE_UP'"))
+        db.session.commit()
+        db.session.expire_all()
+
+        self.assertEqual(self._card()['outcome_status'], 'MADE_UP')
+        self.assertEqual(self._listed()[self.paper_id]['decision']['status'], 'MADE_UP')
+        status, data = self._json(
+            'get', '/api/v1/forms/{}/responses?event_id={}'.format(self.paper_form_id, self.event_id),
+            self.author_headers)
+        self.assertEqual(status, 200, data)
+        status, _ = self._json('get', '/api/v1/events?language=en', self.author_headers)
+        self.assertEqual(status, 200)

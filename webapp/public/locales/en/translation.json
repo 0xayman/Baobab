@@ -2049,5 +2049,6 @@
     "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.": "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.",
     "Decision": "Decision",
     "{{date}} is required": "{{date}} is required",
-    "This decision is on “{{title}}”.": "This decision is on “{{title}}”."
+    "This decision is on “{{title}}”.": "This decision is on “{{title}}”.",
+    "The event's dates could not be loaded. Reload the page and try again.": "The event's dates could not be loaded. Reload the page and try again."
 }

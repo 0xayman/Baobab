@@ -564,16 +564,25 @@ class PaperView(View):
                                        "Version de l'article sur laquelle porte la décision"), 2),
         'url': Field(URL, _text("Link to the author's submissions", "Lien vers les soumissions de l'auteur"),
                      'https://baobab.deeplearningindaba.com/jaisd/apply'),
+        'decision': Field(STRING, _text("The form's own name for the decision, if it gives one",
+                                        'Le nom que le formulaire donne à la décision, s’il en donne un'),
+                          'Minor revision'),
     }
 
     @classmethod
     def values(cls, response, ctx):
+        from app.forms.decision_options import option_label
         from app.forms.review_serializers import identifiers
+        from app.outcome.decisions import paper_decisions
         titles = identifiers(response, ctx.language)
+        decision = paper_decisions([response.id]).get(response.id)
         return {
             'title': titles[0]['value'] if titles else '',
             'version': response.version,
             'url': ctx.event_url(response.form.event, 'apply'),
+            # None rather than '' when unnamed: Liquid treats '' as true.
+            'decision': (option_label(response.form, decision.status.name, ctx.language)
+                         if decision is not None else None),
         }
 
 
