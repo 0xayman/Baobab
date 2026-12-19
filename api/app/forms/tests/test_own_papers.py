@@ -95,8 +95,10 @@ class OwnPaperTest(NewFormSystemTestCase):
         return response.status_code
 
     def test_manager_cannot_read_the_versions_of_reviews_of_their_own_paper(self):
-        self.assertEqual(self._review_versions(self.review_of_own_id, 'manager@test.com'), 403)
-        self.assertEqual(self._review_versions(self.review_of_own_id, 'manager@test.com', files_of=1), 403)
+        # Not found rather than forbidden, so the id doesn't say it is a review
+        # of their paper.
+        self.assertEqual(self._review_versions(self.review_of_own_id, 'manager@test.com'), 404)
+        self.assertEqual(self._review_versions(self.review_of_own_id, 'manager@test.com', files_of=1), 404)
 
         self.assertEqual(self._review_versions(self.review_of_other_id, 'manager@test.com'), 200)
         for email in ('manager2@test.com', 'admin@test.com', 'reviewer@test.com'):
@@ -113,6 +115,45 @@ class OwnPaperTest(NewFormSystemTestCase):
         response, _ = self._json('post', self._url('responses/{}/tags'.format(self.other_paper_id)),
                                  'manager@test.com', {'tag_id': self.tag_id})
         self.assertEqual(response.status_code, 201)
+
+    def test_manager_cannot_tag_a_review_of_their_own_paper(self):
+        url = self._url('responses/{}/tags'.format(self.review_of_own_id), self.review_form_id)
+        response, _ = self._json('post', url, 'manager@test.com', {'tag_id': self.tag_id})
+        self.assertEqual(response.status_code, 404)
+        response, _ = self._json('delete', url, 'manager@test.com', {'tag_id': self.tag_id})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(db.session.query(FormResponseTag).count(), 0)
+
+        response, _ = self._json('post', url, 'manager2@test.com', {'tag_id': self.tag_id})
+        self.assertEqual(response.status_code, 201)
+
+    # --- counts ----------------------------------------------------------
+
+    def test_review_counts_leave_out_reviews_of_their_own_paper(self):
+        def counts(email):
+            _, stats = self._json('get', self._url('responses/stats', self.review_form_id), email)
+            _, summary = self._json(
+                'get', '/api/v1/form-responses-summary?event_id={}'.format(self.event_id), email)
+            review = [f for f in summary['forms'] if f['id'] == self.review_form_id][0]
+            return stats['total'], review['response_count']
+
+        self.assertEqual(counts('manager@test.com'), (1, 1))
+        self.assertEqual(counts('manager2@test.com'), (2, 2))
+
+    # --- linked responses ------------------------------------------------
+
+    def test_a_response_can_only_link_to_its_forms_linked_form(self):
+        # Review forms take no responses through this endpoint, but a generic
+        # form does, and has no linked form.
+        generic_id = self._form(None, 'Generic', multiple_responses=True).id
+        db.session.commit()
+        before = db.session.query(FormResponse).count()
+        for linked_id in (self.review_of_own_id, self.own_paper_id, 999999):
+            response, _ = self._json(
+                'post', '/api/v1/forms/{}/responses'.format(generic_id), 'manager@test.com',
+                {'answers': [], 'linked_response_id': linked_id})
+            self.assertEqual(response.status_code, 400, linked_id)
+        self.assertEqual(db.session.query(FormResponse).count(), before)
 
     def test_manager_cannot_decide_their_own_paper(self):
         for paper_id in (self.own_paper_id, None):
@@ -202,7 +243,7 @@ class OwnPaperTest(NewFormSystemTestCase):
         response, _ = self._json(
             'get', self._url('responses/{}/admin'.format(self.review_of_own_id), self.review_form_id),
             'manager@test.com')
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 404)
         response, _ = self._json(
             'get', self._url('responses/{}/admin'.format(self.review_of_other_id), self.review_form_id),
             'manager@test.com')
