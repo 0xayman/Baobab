@@ -220,6 +220,21 @@ class EventStatus extends Component {
   };
 
   outcomeStatus = (event) => {
+    // A decision the form names itself reads as that name; the others keep
+    // their usual wording.
+    const label = event.status.outcome_label;
+    if (label) {
+      const status = event.status.outcome_status;
+      return {
+        title: label,
+        titleClass: status === "ACCEPTED" ? "text-success" : status === "REJECTED" ? "text-danger" : "text-warning",
+        longText: this.props.t("Decision on your submission to {{event}}: {{decision}}.", {
+          event: event.name,
+          decision: label,
+        }),
+        shortText: label,
+      };
+    }
     if (event.status.outcome_status === "ACCEPTED") {
       return {
         title: this.props.t("Application Successful"),

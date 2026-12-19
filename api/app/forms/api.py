@@ -30,6 +30,7 @@ from app.forms import response_state
 from app.forms import version_files
 from app.forms import new_file_each_version
 from app.forms import revision_lock
+from app.forms import decision_options
 from app.forms import review_rounds
 from app.forms import user_lookup
 from app.forms.mixins import (
@@ -1221,6 +1222,7 @@ def _serialize_own_response(response):
         'status': outcome.status.name,
         'timestamp': outcome.timestamp.isoformat(),
         'version': outcome.form_response_version,
+        'label': decision_options.option_label(response.form, outcome.status.name, language),
     } if outcome else None
     return data
 

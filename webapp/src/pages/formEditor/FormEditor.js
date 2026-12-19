@@ -344,6 +344,7 @@ const FormEditor = ({
           onClose={() => setShowSettings(false)}
           t={t}
           eventId={eventId}
+          languages={languages}
         />
       )}
 

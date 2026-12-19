@@ -10,16 +10,16 @@ import FormTextBox from '../../components/form/FormTextBox';
 import moment from 'moment';
 import { formatUserName } from "../../utils/userName";
 import { isEventAdmin } from "../../utils/user";
-import { DECISION_LABELS } from "../../utils/formSettingsRegistry";
+import { decisionOptionLabel, formDecisionOption } from "../../utils/formSettingsRegistry";
 
 
 // The decisions the form offers, from its decision_options setting. Each says
 // whether the applicant is emailed unless the editor chooses otherwise.
-function decisionOptions(form) {
+function decisionOptions(form, t) {
   const options = (form && form.settings && form.settings.decision_options) || [];
   return options.map(option => ({
     value: option.status,
-    label: DECISION_LABELS[option.status] || option.status,
+    label: decisionOptionLabel(option, option.status, t),
     notify: !!option.notify
   }));
 }
@@ -281,7 +281,7 @@ class ApplicationFormResponsePage extends Component {
   }
 
   renderOutcomePanel(response, form, t) {
-    const outcomeOptions = decisionOptions(form);
+    const outcomeOptions = decisionOptions(form, t);
     const { outcome, changingDecision, pendingDecision, notifyApplicant } = this.state;
     const decided = !!(outcome && outcome.status);
 
@@ -293,7 +293,7 @@ class ApplicationFormResponsePage extends Component {
         {decided && (
           <div className="space-y-2">
             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${outcomeVariant(outcome.status)}`}>
-              {t(DECISION_LABELS[outcome.status] || outcome.status)}
+              {decisionOptionLabel(formDecisionOption(form, outcome.status), outcome.status, t)}
             </span>
             {outcome.timestamp && (
               <p className="text-xs text-muted-foreground">
@@ -316,7 +316,7 @@ class ApplicationFormResponsePage extends Component {
           <div className="space-y-3 border border-border rounded-lg p-3">
             <p className="text-sm text-foreground">
               {t('Record this decision: {{decision}}', {
-                decision: t((outcomeOptions.find(o => o.value === pendingDecision) || {}).label || pendingDecision)
+                decision: (outcomeOptions.find(o => o.value === pendingDecision) || {}).label || pendingDecision
               })}
             </p>
             <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
@@ -353,7 +353,7 @@ class ApplicationFormResponsePage extends Component {
                 onClick={() => this.onChooseOutcome(opt)}
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border text-foreground hover:bg-surface-high transition-colors"
               >
-                {t(opt.label)}
+                {opt.label}
               </button>
             ))}
             {changingDecision && (
