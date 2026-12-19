@@ -1,0 +1,41 @@
+"""Which decision each screen shows (app/outcome/decisions.py)."""
+from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
+
+
+class DecisionReadingsTest(PaperDecisionTestCase):
+
+    def _card(self):
+        status, data = self._json('get', '/api/v1/event-by-key?event_key=ROUNDS2026&language=en',
+                                  self.author_headers)
+        self.assertEqual(status, 200, data)
+        return data['status']
+
+    def _listed(self):
+        status, data = self._json(
+            'get', '/api/v1/forms/{}/responses/admin?event_id={}'.format(self.paper_form_id, self.event_id),
+            self.admin_headers)
+        self.assertEqual(status, 200, data)
+        return {r['id']: r for r in data['responses']}
+
+    def test_the_card_shows_the_decision_on_an_only_paper(self):
+        self.seed_static_data()
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self.assertEqual(self._card()['outcome_status'], 'ACCEPT_W_REVISION')
+
+    def test_the_card_shows_no_decision_for_several_papers(self):
+        self.seed_static_data()
+        self._decide('REJECTED', self.paper_id)
+        self._submit_paper('Another paper')
+        card = self._card()
+        self.assertIsNone(card['outcome_status'])
+        self.assertEqual(card['application_status'], 'Submitted')
+
+    def test_the_response_list_shows_each_papers_decision(self):
+        self.seed_static_data()
+        second_paper = self._submit_paper('Another paper')
+        self._decide('ACCEPT_W_REVISION', self.paper_id)
+        self._decide('ACCEPTED', self.paper_id)
+
+        listed = self._listed()
+        self.assertEqual(listed[self.paper_id]['decision']['status'], 'ACCEPTED')
+        self.assertIsNone(listed[second_paper]['decision'])
