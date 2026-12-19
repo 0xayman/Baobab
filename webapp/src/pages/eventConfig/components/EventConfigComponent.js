@@ -90,8 +90,15 @@ class EventConfigComponent extends Component {
         this.setState({ eventGroups: result.data || [] });
       }
     });
+    // Until the presets arrive (or if they can't be loaded) datePresets stays
+    // null: no dates are filled in for a chosen event type, and the event
+    // can't be saved, so it never gets placeholder dates by mistake.
     const presets = eventService.getDatePresets().then(datePresets => {
-      this.setState({ datePresets: datePresets || {} });
+      this.setState({ datePresets }, () => {
+        if (datePresets && this.state.isNewEvent && this.state.updatedEvent.event_type) {
+          this.setRequiredDateFields(this.state.updatedEvent.event_type);
+        }
+      });
       return datePresets || {};
     });
     if (this.props.event) {
@@ -365,6 +372,10 @@ class EventConfigComponent extends Component {
       errors.push(this.props.t("Event website is required")); //TODO: check if valid URL?
     }
     
+    if (!this.state.datePresets) {
+      errors.push(this.props.t("The event's dates could not be loaded. Reload the page and try again."));
+      return errors;
+    }
     const preset = this.presetFor(this.state.updatedEvent.event_type);
     const event = this.state.updatedEvent;
     // An event with no end date has only its start date to go by.
@@ -377,7 +388,11 @@ class EventConfigComponent extends Component {
       errors.push(this.props.t("Application open date cannot be in the past"));
     }
 
-    // Each open and close pair the event type has must be in order.
+    // Each open and close pair the event type has must be in order. The
+    // offer, registration and event dates may open and close on the same day
+    // (a one-day event); the application, review and selection windows keep
+    // the stricter check they always had.
+    const SAME_DAY_ALLOWED = ["offer_open", "registration_open", "start_date"];
     const RANGE_ERRORS = {
       application_open: "Application close date must be after application open date",
       review_open: "Review close date must be after review open date",
@@ -387,7 +402,10 @@ class EventConfigComponent extends Component {
       start_date: "Event end date must be after event start date",
     };
     preset.phases.filter(phase => phase.length === 2).forEach(([open, close]) => {
-      if (event[open] >= event[close] && RANGE_ERRORS[open]) {
+      const outOfOrder = SAME_DAY_ALLOWED.includes(open)
+        ? event[open] > event[close]
+        : event[open] >= event[close];
+      if (outOfOrder && RANGE_ERRORS[open]) {
         errors.push(this.props.t(RANGE_ERRORS[open]));
       }
     });
@@ -449,6 +467,9 @@ class EventConfigComponent extends Component {
   }
 
   setRequiredDateFields = (event_type) => {
+    // Without the presets, which dates the type has is unknown; they are set
+    // once the presets arrive.
+    if (!this.state.datePresets) return;
     const requiredDateFields = this.presetFor(event_type).phases;
 
     this.setState({

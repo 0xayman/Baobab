@@ -6,7 +6,7 @@ from app.forms import system as form_system
 from app.forms.lifecycle import display_value
 from app.forms.models import DISPLAY_ONLY_QUESTION_TYPES, FormResponse, answer_is_blank
 from app.forms.review_serializers import _active_answers
-from app.outcome.models import Outcome
+from app.outcome import decisions
 from app.utils.language import translation_for
 
 SETTING = 'visible_to_applicant'
@@ -33,14 +33,6 @@ def validate_question_settings(question_type, settings):
     if settings[SETTING] and _is_score(question_type, settings):
         return 'Score questions cannot be shared with applicants'
     return None
-
-
-def decided_versions(paper):
-    """The versions of `paper` that have a decision."""
-    rows = (db.session.query(Outcome.form_response_version)
-            .filter(Outcome.form_response_id == paper.id, Outcome.form_response_version != None)  # noqa: E711
-            .distinct())
-    return {version for (version,) in rows}
 
 
 def _shared_answers(review, language):
@@ -74,7 +66,7 @@ def shared_review_answers(paper, language):
     """[{'version', 'reviews': [{'reviewer': 'Reviewer 1', 'answers': [...]}]}]
     for each decided version of `paper`, oldest first. Reviews with nothing
     shared are left out."""
-    versions = decided_versions(paper)
+    versions = decisions.decided_versions(paper)
     if not versions:
         return []
     review_form_ids = [f.id for f in form_system.get_review_forms(paper.form.event_id)]

@@ -11,6 +11,7 @@ The applicant was emailed by default for every decision on such a form.
 
 Revision ID: c6e1f48a2d90
 Revises: 9f4c2a7d1e63
+Create Date: 2026-12-14 19:37:46.000000
 
 """
 
@@ -47,32 +48,54 @@ def _save(bind, form_id, settings):
                  {'settings': json.dumps(settings), 'id': form_id})
 
 
+def upgraded(settings, event_type):
+    """`settings` with decision options, or None when they already have them."""
+    settings = dict(settings or {})
+    stored = settings.get(SETTING)
+    if stored and all(isinstance(entry, dict) for entry in stored):
+        return None
+    if stored:
+        options = [{'status': status, 'notify': True, 'final': status in FINAL} for status in stored]
+    else:
+        options = _defaults(event_type)
+    settings[SETTING] = options
+    return settings
+
+
+def downgraded(settings, event_type):
+    """`settings` with the options back as status names, or None when there
+    are none. The setting is removed only when upgrade would give the same
+    options back from no setting, so a form that emailed every decision keeps
+    doing so after a downgrade and upgrade. Options whose email or final flags
+    match neither form can't be kept exactly by the earlier code."""
+    settings = dict(settings or {})
+    stored = settings.get(SETTING)
+    if stored is None:
+        return None
+    options = [entry for entry in stored if isinstance(entry, dict)]
+    if options == _defaults(event_type):
+        del settings[SETTING]
+    else:
+        settings[SETTING] = [entry['status'] for entry in options]
+    return settings
+
+
+def _defaults(event_type):
+    return [{'status': status, 'notify': status in EMAILED, 'final': status in FINAL}
+            for status in BY_EVENT_TYPE.get(event_type, ())]
+
+
 def upgrade():
     bind = op.get_bind()
     for form_id, settings, event_type in _application_forms(bind):
-        settings = dict(settings or {})
-        stored = settings.get(SETTING)
-        if stored and all(isinstance(entry, dict) for entry in stored):
-            continue
-        if stored:
-            options = [{'status': status, 'notify': True, 'final': status in FINAL} for status in stored]
-        else:
-            options = [{'status': status, 'notify': status in EMAILED, 'final': status in FINAL}
-                       for status in BY_EVENT_TYPE.get(event_type, ())]
-        settings[SETTING] = options
-        _save(bind, form_id, settings)
+        settings = upgraded(settings, event_type)
+        if settings is not None:
+            _save(bind, form_id, settings)
 
 
 def downgrade():
     bind = op.get_bind()
     for form_id, settings, event_type in _application_forms(bind):
-        settings = dict(settings or {})
-        stored = settings.get(SETTING)
-        if stored is None:
-            continue
-        statuses = [entry['status'] for entry in stored if isinstance(entry, dict)]
-        if tuple(statuses) == BY_EVENT_TYPE.get(event_type, ()):
-            del settings[SETTING]
-        else:
-            settings[SETTING] = statuses
-        _save(bind, form_id, settings)
+        settings = downgraded(settings, event_type)
+        if settings is not None:
+            _save(bind, form_id, settings)

@@ -23,8 +23,8 @@ class FormResponseVersionViewTest(ApiTestCase):
         viewer = self.add_user('viewer@example.com', 'Form', 'Viewer', password='pw')
         self.add_event_role('form-viewer', viewer.id, self.event_id)
 
-        editor = self.add_user('editor@example.com', 'Sub', 'Editor', password='pw')
-        self.add_event_role('review-manager', editor.id, self.event_id)
+        manager = self.add_user('manager@example.com', 'Rev', 'Manager', password='pw')
+        self.add_event_role('review-manager', manager.id, self.event_id)
 
         author = self.add_user('author@example.com', 'Ada', 'Author', password='pw')
         self.author_id = author.id
@@ -68,7 +68,7 @@ class FormResponseVersionViewTest(ApiTestCase):
 
         self.headers = {
             email.split('@')[0]: self.get_auth_header_for(email, 'pw')
-            for email in ('admin@example.com', 'viewer@example.com', 'editor@example.com',
+            for email in ('admin@example.com', 'viewer@example.com', 'manager@example.com',
                           'author@example.com',
                           'other@example.com', 'otheradmin@example.com')
         }
@@ -125,7 +125,7 @@ class FormResponseVersionViewTest(ApiTestCase):
 
     def test_admin_form_viewer_and_review_manager_read_versions(self):
         self.seed_static_data()
-        for who in ('admin', 'viewer', 'editor'):
+        for who in ('admin', 'viewer', 'manager'):
             status, data = self._versions(who)
             self.assertEqual(status, 200, who)
             self.assertEqual(len(data), 2, who)
@@ -144,7 +144,7 @@ class FormResponseVersionViewTest(ApiTestCase):
 
     def test_review_manager_cannot_read_other_forms_versions(self):
         self.seed_static_data()
-        status, _ = self._versions('editor', form_id=self.registration_form_id,
+        status, _ = self._versions('manager', form_id=self.registration_form_id,
                                    response_id=self.registration_response_id)
         self.assertEqual(status, 403)
         # The owner can still read their own.
@@ -154,7 +154,7 @@ class FormResponseVersionViewTest(ApiTestCase):
 
     def test_review_manager_reads_review_versions(self):
         self.seed_static_data()
-        status, data = self._versions('editor', form_id=self.review_form_id,
+        status, data = self._versions('manager', form_id=self.review_form_id,
                                       response_id=self.review_id)
         self.assertEqual(status, 200)
         self.assertEqual(data[0]['answers'][0]['value'], 'Good')

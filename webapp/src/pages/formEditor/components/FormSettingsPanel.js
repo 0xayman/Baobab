@@ -261,7 +261,7 @@ const FormSettingsPanel = ({ form, onChange, onClose, t, eventId, languages = []
             </div>
             {(form.settings.notify_roles_on_submit || []).includes('reviewer') && (
               <p className="text-sm text-amber-700 mt-3">
-                {t('The email names the person who submitted, so reviewers would learn who wrote each paper or review.')}
+                {t('The email names the person who submitted, so reviewers would learn who wrote each submission or review.')}
               </p>
             )}
           </section>

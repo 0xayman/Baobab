@@ -7,7 +7,7 @@ submission, is on its current version and reopens it. Submitting again,
 changed or not, locks it until the next decision. A draft is never locked, and
 a form none of whose decisions reopens has no lock."""
 from app.forms.decision_options import reopening_statuses
-from app.outcome.repository import OutcomeRepository
+from app.outcome import decisions
 
 LOCKED = ({'message': 'This submission is locked while it is under review.'}, 403)
 
@@ -19,7 +19,7 @@ def is_locked(response):
         return False
     if not (response.is_submitted or response.is_withdrawn):
         return False
-    decision = OutcomeRepository.get_latest_for_response(response.id)
+    decision = decisions.paper_decision(response.id)
     return not (decision is not None
                 and decision.form_response_version == response.version
                 and (response.submitted_timestamp is None

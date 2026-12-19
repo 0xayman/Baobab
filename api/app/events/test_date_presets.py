@@ -32,7 +32,10 @@ class DatePresetsTest(unittest.TestCase):
 class DatePresetsApiTest(ApiTestCase):
 
     def test_the_settings_page_reads_the_presets(self):
-        response = self.app.get('/api/v1/event-date-presets')
+        self.assertEqual(self.app.get('/api/v1/event-date-presets').status_code, 401)
+        self.add_user('reader@example.com')
+        response = self.app.get('/api/v1/event-date-presets',
+                                headers=self.get_auth_header_for('reader@example.com'))
         self.assertEqual(response.status_code, 200)
         data = response.json
         self.assertEqual(data['JOURNAL'], {'phases': [['start_date']], 'open_ended': True,

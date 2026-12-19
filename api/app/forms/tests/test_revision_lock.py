@@ -11,7 +11,7 @@ from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 class RevisionLockTest(PaperDecisionTestCase):
 
     def _lock(self, decisions=('ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'ACCEPTED')):
-        """Offer JAISD's four decisions, `decisions` reopening the paper."""
+        """Offer the four journal decisions, `decisions` reopening the paper."""
         form = db.session.query(Form).get(self.paper_form_id)
         form.settings = dict(form.settings or {}, decision_options=[
             option(status, reopens_for_author=status in decisions)

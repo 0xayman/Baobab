@@ -1,6 +1,6 @@
 from datetime import datetime
 from app import db
-from app.events.models import Event, EventFee, EventType, EventRole
+from app.events.models import Event, EventFee, EventRole
 from app.users.models import AppUser
 from app.responses.models import Response
 from app.applicationModel.models import ApplicationForm

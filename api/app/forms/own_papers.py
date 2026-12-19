@@ -42,6 +42,30 @@ def is_own_paper(response, event_id):
             and response.user_id == restricted_owner_id(event_id))
 
 
+def paper_of(response):
+    """The paper (application response) `response` is about: itself when it is
+    one, else the first application response up its chain of linked responses.
+    None when the chain reaches none."""
+    for _ in range(5):
+        if response is None or response.form.form_type == APPLICATION:
+            return response
+        response = response.linked_response
+    return None
+
+
+def is_review_of_own_paper(response, event_id):
+    """Whether `response` is someone else's response (a review) about a paper
+    the caller may not manage. Such a response is reported as not found, so
+    its id tells the caller nothing."""
+    return (response is not None
+            and response.form.form_type != APPLICATION
+            and response.user_id != g.current_user['id']
+            and is_own_paper(paper_of(response.linked_response), event_id))
+
+
+NOT_FOUND = ({'message': 'Response not found'}, 404)
+
+
 def without_reviews_of(query, owner_id):
     """`query` over reviews (FormResponse rows with a linked response), without
     the reviews of `owner_id`'s papers. Unchanged when `owner_id` is None."""

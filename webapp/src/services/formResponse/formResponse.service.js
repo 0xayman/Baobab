@@ -408,6 +408,8 @@ function getResponseListAdmin(eventId, formId, filters = {}) {
     if (filters.user_id) params.append('user_id', filters.user_id);
     if (filters.email) params.append('email', filters.email);
     if (filters.name) params.append('name', filters.name);
+    // The language the decision names are given in.
+    if (filters.language) params.append('language', filters.language);
     
     return axios.get(baseUrl + `/api/v1/forms/${formId}/responses/admin?${params.toString()}`, {
         headers: authHeader()

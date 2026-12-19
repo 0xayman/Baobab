@@ -5,7 +5,7 @@ import json
 from app import db
 from app.forms.models import (
     Form, FormTranslation, FormSection, FormQuestion, FormQuestionTranslation,
-    FormResponse, FormAnswer, FormResponseVersion
+    FormResponse, FormResponseVersion
 )
 from app.utils.testing import ApiTestCase
 

@@ -35,8 +35,8 @@ def is_admin_of_form(form):
 
 def can_view_form_responses(form):
     """Whether the caller may read `form` and its responses without editing it:
-    an event admin or form-viewer of the form's own event, or a submissions
-    editor of that event when `form` is an application or review form."""
+    an event admin or form-viewer of the form's own event, or a review
+    manager of that event when `form` is an application or review form."""
     user = get_user_from_request()
     if not user:
         return False
