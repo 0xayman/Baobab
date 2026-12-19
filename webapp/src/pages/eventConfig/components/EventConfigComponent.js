@@ -377,7 +377,11 @@ class EventConfigComponent extends Component {
       errors.push(this.props.t("Application open date cannot be in the past"));
     }
 
-    // Each open and close pair the event type has must be in order.
+    // Each open and close pair the event type has must be in order. The
+    // offer, registration and event dates may open and close on the same day
+    // (a one-day event); the application, review and selection windows keep
+    // the stricter check they always had.
+    const SAME_DAY_ALLOWED = ["offer_open", "registration_open", "start_date"];
     const RANGE_ERRORS = {
       application_open: "Application close date must be after application open date",
       review_open: "Review close date must be after review open date",
@@ -387,7 +391,10 @@ class EventConfigComponent extends Component {
       start_date: "Event end date must be after event start date",
     };
     preset.phases.filter(phase => phase.length === 2).forEach(([open, close]) => {
-      if (event[open] >= event[close] && RANGE_ERRORS[open]) {
+      const outOfOrder = SAME_DAY_ALLOWED.includes(open)
+        ? event[open] > event[close]
+        : event[open] >= event[close];
+      if (outOfOrder && RANGE_ERRORS[open]) {
         errors.push(this.props.t(RANGE_ERRORS[open]));
       }
     });
