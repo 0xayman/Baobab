@@ -16,6 +16,8 @@ until one that reopens is made on them (see revision_lock).
 A form offers exactly the decisions it lists; a form without the setting
 offers none.
 """
+import re
+
 from app.outcome.models import Status
 
 SETTING = 'decision_options'
@@ -29,6 +31,8 @@ assert set(DECISIONS) == set(Status.__members__) - {Status.REVIEW.name}
 _FLAGS = ('notify', 'final', 'reopens_for_author')
 LABEL = 'label'
 MAX_LABEL_LENGTH = 100
+# A language code as events store them: "en", "fr", "pt-BR".
+LANGUAGE_CODE = re.compile(r'^[a-z]{2,3}(-[A-Za-z]{2,4})?$')
 
 
 def option(status, notify=False, final=False, label=None, reopens_for_author=False):
@@ -42,10 +46,11 @@ def _label_error(label):
     if label is None:
         return None
     if not isinstance(label, dict) or not all(
-            isinstance(language, str) and language.strip()
-            and isinstance(text, str) and 0 < len(text.strip()) <= MAX_LABEL_LENGTH
+            isinstance(language, str) and LANGUAGE_CODE.match(language)
+            and isinstance(text, str) and text.strip() and len(text) <= MAX_LABEL_LENGTH
             for language, text in label.items()):
-        return 'label must map each language code to a name of 1 to {} characters'.format(MAX_LABEL_LENGTH)
+        return ('label must map each language code (such as en) to a name of 1 to {} '
+                'characters'.format(MAX_LABEL_LENGTH))
     return None
 
 
@@ -103,11 +108,10 @@ def final_statuses(form):
 
 
 def option_label(form, status_name, language=None):
-    """The name `form` gives the decision `status_name`: in `language` if it
-    has one, otherwise in any language it has. None when the form gives the
-    decision no name of its own, so the default name applies."""
+    """The name `form` gives the decision `status_name` in `language`. None
+    when it gives none in that language, so the default name (which is
+    translated) applies rather than a name in another language."""
     entry = decision_option(form, status_name) if form is not None else None
     labels = (entry or {}).get(LABEL) or {}
-    if not labels:
-        return None
-    return labels.get(language) or next(iter(labels.values()))
+    name = labels.get(language or 'en')
+    return name.strip() if name else None

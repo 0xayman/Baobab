@@ -139,13 +139,18 @@ class DecisionLabelTest(PaperDecisionTestCase):
         self.assertIsNotNone(error({'en': '   '}))
         self.assertIsNotNone(error({'en': 5}))
         self.assertIsNotNone(error({'en': 'x' * 101}))
+        self.assertIsNotNone(error({'en ': 'Minor revision'}))
+        self.assertIsNotNone(error({'english': 'Minor revision'}))
+        self.assertIsNotNone(error({'en': 'x' * 50 + ' ' * 60}))
+        self.assertIsNone(error({'pt-BR': 'Revisão menor'}))
 
-    def test_label_in_the_readers_language_else_any(self):
+    def test_label_in_the_readers_language_only(self):
         self.seed_static_data()
         self._name_revision()
         form = db.session.query(Form).get(self.paper_form_id)
         self.assertEqual(option_label(form, 'ACCEPT_W_REVISION', 'fr'), 'Révision mineure')
-        self.assertEqual(option_label(form, 'ACCEPT_W_REVISION', 'pt'), 'Minor revision')
+        # No name in Portuguese: the default (translated) name applies.
+        self.assertIsNone(option_label(form, 'ACCEPT_W_REVISION', 'pt'))
         self.assertIsNone(option_label(form, 'ACCEPTED', 'en'))
         self.assertIsNone(option_label(form, 'REJECTED', 'en'))
         self.assertIsNone(option_label(None, 'ACCEPTED', 'en'))
