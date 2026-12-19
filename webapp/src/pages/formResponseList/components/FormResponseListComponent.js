@@ -65,7 +65,8 @@ class FormResponseListComponent extends Component {
     const filters = {
       page: this.state.pagination.page,
       per_page: this.state.pagination.per_page,
-      ...this.state.filters
+      ...this.state.filters,
+      language: this.props.language || 'en'
     };
 
     const [result] = await Promise.all([

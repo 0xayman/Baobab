@@ -36,6 +36,17 @@ class DecisionEmailTest(PaperDecisionTestCase):
         self.assertIn('accepted with minor revision', emails[0].subject)
         self.assertIn('First title', emails[0].body_text)
 
+    def test_the_email_gives_the_forms_name_for_the_decision(self):
+        self.seed_static_data()
+        self._paper_form_options(option('ACCEPT_W_REVISION', label={'en': 'Minor revision'}))
+        self._decide_with('ACCEPT_W_REVISION', notify=True)
+        self.assertIn('Decision: Minor revision', self._author_emails()[0].body_text)
+
+    def test_the_email_has_no_decision_line_without_a_name(self):
+        self.seed_static_data()
+        self._decide_with('ACCEPT_W_REVISION', notify=True)
+        self.assertNotIn('Decision:', self._author_emails()[0].body_text)
+
     def test_each_new_decision_has_its_email(self):
         self.seed_static_data()
         self._decide_with('ACCEPTED', notify=True)

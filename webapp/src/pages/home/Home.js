@@ -132,7 +132,7 @@ function UserStatusBadge({ status, t, className }) {
   if (!status) return null;
   return (
     <Badge variant={status.variant} className={className}>
-      {status.context ? t(status.label, { context: status.context }) : t(status.label)}
+      {status.named ? status.label : status.context ? t(status.label, { context: status.context }) : t(status.label)}
     </Badge>
   );
 }
@@ -238,6 +238,8 @@ function getUserStatus(event) {
     REJECTED: { label: 'Unsuccessful', variant: 'destructive' },
     REJECT_W_ENCOURAGEMENT: { label: 'Resubmission encouraged', variant: 'warning' },
   }[s.outcome_status];
+  // A form's own name for the decision is shown as it is, untranslated.
+  if (outcome && s.outcome_label) return { ...outcome, label: s.outcome_label, context: null, named: true, hidesWindow: true };
   if (outcome) return { ...outcome, hidesWindow: true };
   return {
     'Submitted': { label: 'Applied', variant: 'action' },
