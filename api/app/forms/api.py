@@ -16,7 +16,7 @@ from app.forms.models import (
     DISPLAY_ONLY_QUESTION_TYPES, MULTI_VALUE_SEPARATOR
 )
 from app.forms.visibility import VisibilityEvaluator
-from app.forms.system import review_setting
+from app.forms.system import review_setting, APPLICATION
 from app.forms.review_serializers import identifiers, review_status, serialize_review
 from app.outcome.repository import OutcomeRepository as outcome_repository
 from app.forms.stats import count_unallocated_reviews
@@ -365,7 +365,10 @@ def serialize_response_with_linked(response):
     response_data = serialize_response(response)
     
     # Add linked response if it exists
-    if response.linked_response_id and response.linked_response:
+    # Only a paper is embedded: a response linked to another review (which
+    # the API no longer accepts) would otherwise show that review.
+    if (response.linked_response_id and response.linked_response
+            and response.linked_response.form.form_type == APPLICATION):
         response_data['linked_response'] = serialize_response(response.linked_response)
     else:
         response_data['linked_response'] = None
@@ -991,6 +994,13 @@ class FormResponseAPI(restful.Resource):
                 return access_error
 
             linked_response_id = args.get('linked_response_id')
+            if linked_response_id:
+                # A response may only point at a response of the form's own
+                # linked form (a review at the paper it reviews).
+                linked = db.session.query(FormResponse).get(linked_response_id)
+                if (linked is None or form.linked_form_id is None
+                        or linked.form_id != form.linked_form_id):
+                    return _error('linked_response_id must be a response to this form\'s linked form', 400)
 
             # Check if multiple_responses is allowed
             if not form.multiple_responses:
@@ -1490,9 +1500,8 @@ class FormResponseVersionsAPI(restful.Resource):
             if (response.user_id != g.current_user['id']
                     and not can_view_form_responses(response.form)):
                 return errors.FORBIDDEN
-            if (response.user_id != g.current_user['id']
-                    and own_papers.is_own_paper(response.linked_response, response.form.event_id)):
-                return own_papers.OWN_PAPER
+            if own_papers.is_review_of_own_paper(response, response.form.event_id):
+                return own_papers.NOT_FOUND
             removed = form_versions.removed_questions(response)
             return [form_versions.serialize_version(v, removed) for v in response.versions], 200
 
@@ -1525,9 +1534,8 @@ class FormResponseVersionFilesAPI(restful.Resource):
             if (response.user_id != g.current_user['id']
                     and not can_view_form_responses(response.form)):
                 return errors.FORBIDDEN
-            if (response.user_id != g.current_user['id']
-                    and own_papers.is_own_paper(response.linked_response, response.form.event_id)):
-                return own_papers.OWN_PAPER
+            if own_papers.is_review_of_own_paper(response, response.form.event_id):
+                return own_papers.NOT_FOUND
             language = request.args.get('language') or response.language or 'en'
             entries = version_files.version_files(response, version, language)
             if entries is None:
@@ -1810,9 +1818,10 @@ class FormResponseStatsAPI(restful.Resource):
             if not verify_form_readable(form, event_id):
                 return errors.FORBIDDEN
 
-            counts = db.session.query(
+            counts = own_papers.without_reviews_of(db.session.query(
                 FormResponse.is_submitted, FormResponse.is_withdrawn, db.func.count(FormResponse.id)
-            ).filter(FormResponse.form_id == form_id).group_by(
+            ).filter(FormResponse.form_id == form_id),
+                own_papers.restricted_owner_id(event_id)).group_by(
                 FormResponse.is_submitted, FormResponse.is_withdrawn
             ).all()
 
@@ -1829,13 +1838,13 @@ class FormResponseStatsAPI(restful.Resource):
 
             # Averaged in Python, not SQL - timestamp-subtraction aggregation
             # isn't portable to the SQLite dialect tests run against.
-            timestamps = db.session.query(
+            timestamps = own_papers.without_reviews_of(db.session.query(
                 FormResponse.started_timestamp, FormResponse.submitted_timestamp
             ).filter(
                 FormResponse.form_id == form_id,
                 FormResponse.is_submitted == True,
                 FormResponse.is_withdrawn == False
-            ).all()
+            ), own_papers.restricted_owner_id(event_id)).all()
 
             durations = [
                 (submitted_ts - started_ts).total_seconds()
@@ -1976,8 +1985,8 @@ class FormResponseDetailAdminAPI(restful.Resource):
                 return _error('Response not found', 404)
             
             response, user = result
-            if own_papers.is_own_paper(response.linked_response, event_id):
-                return own_papers.OWN_PAPER
+            if own_papers.is_review_of_own_paper(response, event_id):
+                return own_papers.NOT_FOUND
 
             # Serialize with full details including linked response
             response_data = serialize_response_with_linked(response)
@@ -2238,10 +2247,11 @@ class EventFormResponsesSummaryAPI(restful.Resource):
 
             counts = {}
             if form_ids:
-                rows = db.session.query(
+                rows = own_papers.without_reviews_of(db.session.query(
                     FormResponse.form_id, FormResponse.is_submitted, FormResponse.is_withdrawn,
                     db.func.count(FormResponse.id)
-                ).filter(FormResponse.form_id.in_(form_ids)).group_by(
+                ).filter(FormResponse.form_id.in_(form_ids)),
+                    own_papers.restricted_owner_id(event_id)).group_by(
                     FormResponse.form_id, FormResponse.is_submitted, FormResponse.is_withdrawn
                 ).all()
                 for form_id, is_submitted, is_withdrawn, count in rows:
@@ -2644,6 +2654,8 @@ class FormResponseTagAPI(restful.Resource):
                 return errors.OBJECT_NOT_FOUND
             if not can_view_form_responses(form_response.form):
                 return errors.FORBIDDEN
+            if own_papers.is_review_of_own_paper(form_response, event_id):
+                return own_papers.NOT_FOUND
             if own_papers.is_own_paper(form_response, event_id):
                 return own_papers.OWN_PAPER
 
@@ -2692,6 +2704,8 @@ class FormResponseTagAPI(restful.Resource):
                 return errors.OBJECT_NOT_FOUND
             if not can_view_form_responses(form_response.form):
                 return errors.FORBIDDEN
+            if own_papers.is_review_of_own_paper(form_response, event_id):
+                return own_papers.NOT_FOUND
             if own_papers.is_own_paper(form_response, event_id):
                 return own_papers.OWN_PAPER
 
