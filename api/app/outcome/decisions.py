@@ -10,9 +10,10 @@ follow from those rows:
   review queues use it.
 - A person's decision is their latest outcome in the event. Offers and the
   legacy response page use it, because both are about the person. The event
-  card uses it only while the person has at most one submitted paper, so it
-  can't show one paper's decision as if it were about all of them; an author
-  with several papers is sent to their list of papers instead.
+  card uses it too, but for a person with several submitted papers only when
+  it is linked to one of them, and the card then names that paper, so one
+  paper's decision never reads as if it were about all of them. Without such
+  a link the card shows no decision and sends the author to their list.
 """
 from app import db
 from app.forms.models import FormResponse
@@ -50,8 +51,15 @@ def submitted_paper_count(application_form, user_id):
 
 
 def card_decision(event_id, user_id, application_form=None):
-    """The decision the person's event card shows: their latest outcome,
-    unless they have more than one submitted paper on `application_form`."""
-    if submitted_paper_count(application_form, user_id) > 1:
-        return None
-    return OutcomeRepository.get_latest_by_user_for_event(user_id, event_id)
+    """The decision the person's event card shows, and the paper it must name.
+
+    Returns (outcome, paper): their latest outcome, with paper None while they
+    have at most one submitted paper on `application_form`. With several, the
+    outcome is shown only if it is linked to a paper, and that paper is
+    returned so the card can name it; otherwise (None, None)."""
+    outcome = OutcomeRepository.get_latest_by_user_for_event(user_id, event_id)
+    if outcome is None or submitted_paper_count(application_form, user_id) <= 1:
+        return outcome, None
+    if outcome.form_response is None:
+        return None, None
+    return outcome, outcome.form_response

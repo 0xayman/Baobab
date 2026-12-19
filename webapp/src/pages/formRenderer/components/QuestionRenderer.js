@@ -194,8 +194,10 @@ const QuestionRenderer = ({
         );
       case 'file':
         return (
+          // An upload error is newer than the form's own check (such as
+          // "required" left from an earlier Submit), so it is shown first.
           <FormFileUpload id={id} name={id} value={value} showError={!!validationError || !!uploadError}
-            errorText={validationError || uploadError} uploading={uploading}
+            errorText={uploadError || validationError} uploading={uploading}
             uploadPercentComplete={uploadPercentComplete} uploadFile={handleUploadFile} uploaded={uploaded}
             disabled={disabled}
             options={acceptedExtensions(settings).length ? { accept: acceptedExtensions(settings).join(',') } : null} />
@@ -203,7 +205,7 @@ const QuestionRenderer = ({
       case 'multi-file':
         return (
           <FormMultiFile id={id} name={id} value={value} onChange={handleChange}
-            uploadFile={handleUploadFile} errorText={validationError || uploadError}
+            uploadFile={handleUploadFile} errorText={uploadError || validationError}
             placeholder={placeholder} disabled={disabled}
             // The editor saves max_files; the shared component (also used by the
             // legacy forms) reads num_uploads.

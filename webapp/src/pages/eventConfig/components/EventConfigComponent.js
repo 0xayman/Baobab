@@ -357,7 +357,8 @@ class EventConfigComponent extends Component {
     if (this.state.updatedEvent.email_from.trim().length === 0) {
       errors.push(this.props.t("Organisation email is required"));
     }
-    if (!/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/.test(this.state.updatedEvent.email_from)) {
+    // Any domain ending of two letters or more (.za, .test, .africa).
+    if (!/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,})+$/.test(this.state.updatedEvent.email_from)) {
       errors.push(this.props.t("Organisation email is invalid"));
     }
     if (this.state.updatedEvent.url.trim().length === 0) {
