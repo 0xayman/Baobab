@@ -20,7 +20,6 @@ from . import routes
 migrate = Migrate(app, db)
 
 from .utils import seed_agent  # registers `flask seed-agent`
-from .utils import seed_jaisd_demo  # registers `flask seed-jaisd-demo`
 
 manager = Manager(app)
 manager.add_command('db', MigrateCommand)
