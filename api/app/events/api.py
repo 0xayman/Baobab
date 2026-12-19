@@ -63,7 +63,15 @@ from app.reviews.repository import ReviewConfigurationRepository as review_confi
 from app.forms import system as form_system
 from app.forms import stats as form_stats
 from app.forms import decision_options
+from app.forms.review_serializers import identifiers
 from app.events import date_presets
+
+def _paper_title(response, language):
+    if response is None:
+        return None
+    titles = identifiers(response, language or response.language or 'en')
+    return str(titles[0]['value']) if titles else None
+
 
 def status_info(status, language=None):
     if status is None:
@@ -78,6 +86,9 @@ def status_info(status, language=None):
         # The form's own name for the decision, or None for the default wording.
         'outcome_label': (decision_options.option_label(status.decision_form, status.outcome_status, language)
                           if status.outcome_status else None),
+        # The title of the paper the decision is on, when the person has
+        # several papers; None otherwise.
+        'outcome_paper_title': _paper_title(status.decision_paper, language),
         'is_event_attendee': status.is_event_attendee,
         'survey_status': status.survey_status
     }
