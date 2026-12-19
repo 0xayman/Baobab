@@ -11,4 +11,4 @@ Décision : **{{ paper.decision }}**
 {% button "Voir vos soumissions", paper.url %}
 {% endif %}
 Cordialement,
-Les éditeurs de {{ event.name }}
+Les organisateurs de {{ event.name }}

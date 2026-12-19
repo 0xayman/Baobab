@@ -555,15 +555,15 @@ class ReviewAssignmentView(View):
 
 
 class PaperView(View):
-    """Built from the paper (application FormResponse) a decision is on."""
-    label = _text('Paper', 'Article')
+    """Built from the submission (application FormResponse) a decision is on."""
+    label = _text('Submission decided', 'Soumission concernée')
     fields = {
-        'title': Field(STRING, _text('Title of the paper, if the form has one', "Titre de l'article, si le formulaire en a un"),
+        'title': Field(STRING, _text('Title of the submission, if the form has one', "Titre de la soumission, si le formulaire en a un"),
                        'Mapping flood risk from radar images'),
-        'version': Field(NUMBER, _text('Version of the paper the decision is on',
-                                       "Version de l'article sur laquelle porte la décision"), 2),
+        'version': Field(NUMBER, _text('Version of the submission the decision is on',
+                                       "Version de la soumission sur laquelle porte la décision"), 2),
         'url': Field(URL, _text("Link to the author's submissions", "Lien vers les soumissions de l'auteur"),
-                     'https://baobab.deeplearningindaba.com/jaisd/apply'),
+                     'https://baobab.deeplearningindaba.com/indaba2026/apply'),
         'decision': Field(STRING, _text("The form's own name for the decision, if it gives one",
                                         'Le nom que le formulaire donne à la décision, s’il en donne un'),
                           'Minor revision'),
@@ -593,16 +593,16 @@ class SubmissionView(View):
         'form_name': Field(STRING, _text('Name of the form', 'Nom du formulaire'), 'Paper submission'),
         'submitter': Field(PersonView, _text('The person who submitted', 'La personne qui a soumis')),
         'title': Field(STRING, _text('Title of the paper, if the form has one (for a review, the title of '
-                                     'the paper reviewed)',
-                                     "Titre de l'article, si le formulaire en a un (pour une évaluation, "
-                                     "le titre de l'article évalué)"),
+                                     'the submission reviewed)',
+                                     "Titre de la soumission, si le formulaire en a un (pour une évaluation, "
+                                     "le titre de la soumission évaluée)"),
                        'Mapping flood risk from radar images'),
         'version': Field(NUMBER, _text('Version number of this submission', 'Numéro de version de cette soumission'),
                          2),
         'is_resubmission': Field(BOOLEAN, _text('Whether an earlier version was submitted before',
                                                 'Si une version antérieure a déjà été soumise'), True),
         'url': Field(URL, _text('Link to the response', 'Lien vers la réponse'),
-                     'https://baobab.deeplearningindaba.com/jaisd/form-responses/3/7'),
+                     'https://baobab.deeplearningindaba.com/indaba2026/form-responses/3/7'),
     }
 
     @classmethod
