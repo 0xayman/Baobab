@@ -2,6 +2,7 @@ import React, { Component } from "react";
 import { withTranslation } from "react-i18next";
 import { formResponseService } from "../../../services/formResponse";
 import { formServices } from "../../../services/form/form.service";
+import { DECISION_LABELS } from "../../../utils/formSettingsRegistry";
 
 const STATUS_FILTERS = {
   '': { is_submitted: '', is_withdrawn: '' },
@@ -223,6 +224,8 @@ class FormResponseListComponent extends Component {
   render() {
     const { t } = this.props;
     const { responses, loading, error, pagination, filters, exporting, exportError, exportSheetUrl, stats } = this.state;
+    // The server sends each paper's decision on application forms only.
+    const showsDecisions = responses.some(response => "decision" in response);
     const deletedResponse = this.props.location && this.props.location.state && this.props.location.state.deletedResponse;
 
     if (loading && responses.length === 0) {
@@ -420,6 +423,9 @@ class FormResponseListComponent extends Component {
                       <th className="text-left font-bold py-2 pr-4 text-foreground/80">{t("Status")}</th>
                       <th className="text-left font-bold py-2 pr-4 text-foreground/80">{t("Started")}</th>
                       <th className="text-left font-bold py-2 pr-4 text-foreground/80">{t("Submitted")}</th>
+                      {showsDecisions && (
+                        <th className="text-left font-bold py-2 pr-4 text-foreground/80">{t("Decision")}</th>
+                      )}
                       <th className="text-left font-bold py-2 pr-4 text-foreground/80">{t("Answers")}</th>
                       <th className="py-2"></th>
                     </tr>
@@ -448,6 +454,13 @@ class FormResponseListComponent extends Component {
                         <td className="py-2 pr-4 text-muted-foreground">
                           {response.submitted_timestamp ? new Date(response.submitted_timestamp).toLocaleDateString() : '-'}
                         </td>
+                        {showsDecisions && (
+                          <td className="py-2 pr-4 text-muted-foreground">
+                            {response.decision
+                              ? (response.decision.label || t(DECISION_LABELS[response.decision.status] || response.decision.status))
+                              : '-'}
+                          </td>
+                        )}
                         <td className="py-2 pr-4 text-muted-foreground">{response.answer_count}</td>
                         <td className="py-2">
                           <button

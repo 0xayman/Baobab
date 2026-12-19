@@ -4,7 +4,7 @@ from app.invitedGuest.repository import InvitedGuestRepository as invited_guest_
 from app.responses.repository import ResponseRepository as response_repository
 from app.registrationResponse.repository import RegistrationRepository as registration_repository
 from app.offer.repository import OfferRepository as offer_repository
-from app.outcome.repository import OutcomeRepository as outcome_repository
+from app.outcome import decisions
 from app.forms.models import FormResponse
 from app.forms import system as form_system
 from app import db
@@ -117,6 +117,7 @@ def get_event_status(event_id, user_id):
                            registration_status=registration_status,
                            survey_status=survey_status)
 
+    app_form = None
     if uses_new_forms:
         app_form = form_system.get_application_form(event_id)
         response = _latest_form_response(app_form, user_id) if app_form else None
@@ -124,14 +125,14 @@ def get_event_status(event_id, user_id):
         response = response_repository.get_by_user_id_for_event(user_id, event_id)
     application_status = _application_status(response)
 
-    outcome = outcome_repository.get_latest_by_user_for_event(user_id, event_id)
+    outcome = decisions.card_decision(event_id, user_id, app_form if uses_new_forms else None)
     if outcome is None:
         outcome_status = None
         decision_form = None
     else:
         outcome_status = outcome.status.name
         decision_form = (outcome.form_response.form if outcome.form_response is not None
-                         else form_system.get_application_form(event_id) if uses_new_forms else None)
+                         else app_form)
 
     offer = offer_repository.get_by_user_id_for_event(user_id, event_id)
     if offer is None:

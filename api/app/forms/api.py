@@ -31,6 +31,7 @@ from app.forms import version_files
 from app.forms import new_file_each_version
 from app.forms import revision_lock
 from app.forms import decision_options
+from app.outcome import decisions
 from app.forms import review_rounds
 from app.forms import user_lookup
 from app.forms.mixins import (
@@ -1645,11 +1646,19 @@ class FormResponseListAdminAPI(restful.Resource):
             except ValueError:
                 return errors.INVALID_INPUT_MALFORMED_PAGINATION
 
+            restricted_owner_id = own_papers.restricted_owner_id(event_id)
             query = _filtered_admin_response_query(
-                form_id, request.args, hide_reviews_of=own_papers.restricted_owner_id(event_id))
+                form_id, request.args, hide_reviews_of=restricted_owner_id)
 
             # Paginate
             paginated = query.paginate(page=page, per_page=per_page, error_out=False)
+
+            # Each paper's decision, except on a review manager's own papers.
+            shows_decisions = form.form_type == form_system.APPLICATION
+            paper_decisions = decisions.paper_decisions(
+                [response.id for response, user in paginated.items
+                 if user.id != restricted_owner_id]) if shows_decisions else {}
+            language = request.args.get('language') or 'en'
             
             # Serialize results with user information (without answers for efficiency)
             results = []
@@ -1662,6 +1671,13 @@ class FormResponseListAdminAPI(restful.Resource):
                     'email': user.email,
                     'user_title': user.user_title
                 }
+                if shows_decisions:
+                    outcome = paper_decisions.get(response.id)
+                    response_data['decision'] = {
+                        'status': outcome.status.name,
+                        'label': decision_options.option_label(form, outcome.status.name, language),
+                        'version': outcome.form_response_version,
+                    } if outcome else None
                 results.append(response_data)
             
             return {

@@ -2045,5 +2045,6 @@
     "A decision without a name of its own is shown with its default name.": "Une décision sans nom propre est affichée sous son nom par défaut.",
     "Decision on your submission to {{event}}: {{decision}}.": "Décision sur votre soumission à {{event}} : {{decision}}.",
     "Reopens the response for its author": "Rouvre la réponse pour son auteur",
-    "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.": "Si une décision rouvre la réponse, une réponse soumise est verrouillée jusqu’à ce qu’une de ces décisions soit prise."
+    "If any decision reopens the response, a submitted response is locked until one of those decisions is made on it.": "Si une décision rouvre la réponse, une réponse soumise est verrouillée jusqu’à ce qu’une de ces décisions soit prise.",
+    "Decision": "Décision"
 }
