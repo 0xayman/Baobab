@@ -268,7 +268,7 @@ const QuestionCard = memo(({
                 visible_to_applicant: e.target.checked ? true : undefined
               })}
             />
-            {t('Share the answers with the applicant once their paper has a decision')}
+            {t('Share the answers with the applicant once their submission has a decision')}
           </label>
         )}
 

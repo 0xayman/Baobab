@@ -11,4 +11,4 @@ Decision: **{{ paper.decision }}**
 {% button "View your submissions", paper.url %}
 {% endif %}
 Kind regards,
-The {{ event.name }} editors
+The {{ event.name }} organisers

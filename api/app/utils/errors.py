@@ -131,7 +131,7 @@ OUTCOME_STATUS_NOT_VALID = (
 OUTCOME_NOT_OFFERED = (
     {'message': "This decision is not one of the form's decision options"}, 400)
 OUTCOME_RESPONSE_NOT_VALID = (
-    {'message': "The response is not this person's paper for the event, or is not submitted"}, 400)
+    {'message': "The response is not this person's submission for the event, or is not submitted"}, 400)
 CANDIDATE_REJECTED = (
     {'message': 'The candidate has already been rejected for the event'}, 400)
 

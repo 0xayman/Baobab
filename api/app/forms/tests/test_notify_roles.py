@@ -14,9 +14,9 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
 
     def setUp(self):
         super().setUp()
-        self.editor = self.add_user('editor@test.com', 'Sub', 'Editor')
-        self.add_event_role('review-manager', self.editor.id, self.event_id)
-        # An editor who is also an admin is emailed once.
+        self.manager = self.add_user('manager@test.com', 'Rev', 'Manager')
+        self.add_event_role('review-manager', self.manager.id, self.event_id)
+        # A review manager who is also an admin is emailed once.
         self.add_event_role('review-manager', self.admin_id, self.event_id)
         db.session.commit()
 
@@ -50,7 +50,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
 
         emails = self._staff_emails()
-        self.assertEqual(sorted(m.recipient for m in emails), ['admin@test.com', 'editor@test.com'])
+        self.assertEqual(sorted(m.recipient for m in emails), ['admin@test.com', 'manager@test.com'])
         self.assertTrue(emails[0].subject.startswith('New submission: Application'))
         self.assertIn('Flood maps', emails[0].body_text)
         self.assertIn('form-responses/{}/{}'.format(self.app_form_id, response_id), emails[0].body_text)
@@ -65,12 +65,12 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         db.session.commit()
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
 
-        subjects = [m.subject for m in self._staff_emails() if m.recipient == 'editor@test.com']
+        subjects = [m.subject for m in self._staff_emails() if m.recipient == 'manager@test.com']
         self.assertEqual(len(subjects), 2)
         self.assertTrue(subjects[1].startswith('Version 2 submitted: Application'))
 
-    def _editor_emails(self):
-        return [m for m in self._staff_emails() if m.recipient == 'editor@test.com']
+    def _manager_emails(self):
+        return [m for m in self._staff_emails() if m.recipient == 'manager@test.com']
 
     def _confirmations(self):
         return (db.session.query(OutboxMessage)
@@ -86,7 +86,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual((first.status_code, second.status_code), (200, 200))
         self.assertEqual(data['version'], 1)
         self.assertTrue(data['unchanged'])
-        self.assertEqual(len(self._editor_emails()), 1)
+        self.assertEqual(len(self._manager_emails()), 1)
         self.assertEqual(len(self._confirmations()), 1)
         # Nothing about the submission changed, its time included.
         self.assertEqual(db.session.query(FormResponse).get(response_id).submitted_timestamp, submitted_at)
@@ -105,7 +105,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
 
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
 
-        self.assertEqual(len(self._editor_emails()), 2)
+        self.assertEqual(len(self._manager_emails()), 2)
         self.assertEqual(len(self._confirmations()), 2)
 
     def test_resubmitting_after_a_withdrawal_is_announced(self):
@@ -118,7 +118,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
 
         self._submit(self.app_form_id, response_id, 'applicant@test.com')
 
-        self.assertEqual(len(self._editor_emails()), 2)
+        self.assertEqual(len(self._manager_emails()), 2)
 
     def test_a_review_submitted_twice_emails_once(self):
         self._set_roles(self.review_form_id, ['review-manager'])
@@ -128,7 +128,7 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self._submit(self.review_form_id, review_id, 'reviewer@test.com')
         self._submit(self.review_form_id, review_id, 'reviewer@test.com')
 
-        self.assertEqual(len(self._editor_emails()), 1)
+        self.assertEqual(len(self._manager_emails()), 1)
     def test_the_authors_confirmation_names_a_resubmitted_version(self):
         # Test events override this email with placeholder text; use the default.
         from app.email_template.models import EmailTemplate
@@ -161,14 +161,14 @@ class NotifyRolesOnSubmitTest(NewFormSystemTestCase):
         self.assertEqual(response.status_code, 200, data)
 
         emails = self._staff_emails()
-        self.assertEqual(sorted(m.recipient for m in emails), ['admin@test.com', 'editor@test.com'])
+        self.assertEqual(sorted(m.recipient for m in emails), ['admin@test.com', 'manager@test.com'])
         self.assertTrue(emails[0].subject.startswith('New submission: Review'))
         self.assertIn('Flood maps', emails[0].body_text)
 
     def test_inactive_and_deleted_users_are_not_emailed(self):
         self._set_roles(self.app_form_id, ['review-manager'])
-        editor = db.session.query(AppUser).filter_by(email='editor@test.com').first()
-        editor.active = False
+        manager = db.session.query(AppUser).filter_by(email='manager@test.com').first()
+        manager.active = False
         admin = db.session.query(AppUser).get(self.admin_id)
         admin.is_deleted = True
         db.session.commit()

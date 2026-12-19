@@ -6,7 +6,7 @@ it, the file kept from the earlier version would satisfy a required question."""
 import json
 
 from app.forms.versions import latest_version
-from app.outcome.repository import OutcomeRepository
+from app.outcome import decisions
 
 SETTING = 'new_file_each_version'
 FILE_TYPES = ('file', 'multi-file')
@@ -45,7 +45,7 @@ def needs_new_file(answer, response):
     admin's un-submit, with no decision since, may keep its files)."""
     if not response.version or not applies(answer.question) or answer.is_blank():
         return False
-    decision = OutcomeRepository.get_latest_for_response(response.id)
+    decision = decisions.paper_decision(response.id)
     if (decision is None or response.submitted_timestamp is None
             or decision.timestamp < response.submitted_timestamp):
         return False

@@ -317,6 +317,7 @@ def get_user_event_response_status(user_id, event_id):
 class EventDatePresetsAPI(restful.Resource):
     """GET: which dates an event of each type has, for the event settings page."""
 
+    @auth_required
     def get(self):
         return date_presets.describe(), 200
 

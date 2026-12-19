@@ -9,7 +9,7 @@ until the condition holds - a letter to reviewers that is only asked for on a
 resubmission, or final files that are only asked for once a paper is accepted.
 """
 from app.forms.decision_options import DECISIONS
-from app.outcome.repository import OutcomeRepository
+from app.outcome import decisions
 
 SUBMITTED_BEFORE = 'submitted_before'
 DECISION_IN = 'decision_in'
@@ -19,7 +19,7 @@ _UNSET = object()
 
 def latest_decision_status(response):
     """The status name of the response's latest decision, or None."""
-    decision = OutcomeRepository.get_latest_for_response(response.id) if response.id else None
+    decision = decisions.paper_decision(response.id) if response.id else None
     return decision.status.name if decision is not None else None
 
 
@@ -64,8 +64,8 @@ def expression_error(expression):
     if SUBMITTED_BEFORE in expression and not isinstance(expression[SUBMITTED_BEFORE], bool):
         return '{} must be true or false'.format(SUBMITTED_BEFORE)
     if DECISION_IN in expression:
-        decisions = expression[DECISION_IN]
-        if not isinstance(decisions, list) or not all(isinstance(d, str) and d in DECISIONS for d in decisions):
+        chosen = expression[DECISION_IN]
+        if not isinstance(chosen, list) or not all(isinstance(d, str) and d in DECISIONS for d in chosen):
             return '{} must be a list of decisions, from: {}'.format(DECISION_IN, ', '.join(DECISIONS))
     for condition in expression.get('conditions') or []:
         error = expression_error(condition)
