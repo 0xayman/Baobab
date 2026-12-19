@@ -54,10 +54,10 @@ class SettingsRegistryTest(ApiTestCase):
         reply = self.create_form('application')
         self.assertEqual(reply.status_code, 201)
         self.assertEqual(self.stored_settings(reply)['decision_options'], [
-            {'status': 'ACCEPTED', 'notify': True, 'final': True},
-            {'status': 'ACCEPT_W_REVISION', 'notify': True, 'final': False},
-            {'status': 'REJECT_W_ENCOURAGEMENT', 'notify': True, 'final': False},
-            {'status': 'REJECTED', 'notify': True, 'final': True},
+            {'status': 'ACCEPTED', 'notify': True, 'final': True, 'reopens_for_author': True},
+            {'status': 'ACCEPT_W_REVISION', 'notify': True, 'final': False, 'reopens_for_author': True},
+            {'status': 'REJECT_W_ENCOURAGEMENT', 'notify': True, 'final': False, 'reopens_for_author': True},
+            {'status': 'REJECTED', 'notify': True, 'final': True, 'reopens_for_author': False},
         ])
 
     def test_other_event_types_start_with_nobody_notified(self):

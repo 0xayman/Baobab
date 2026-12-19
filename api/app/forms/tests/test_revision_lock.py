@@ -1,18 +1,21 @@
-"""lock_until_revision: a submitted paper is locked until a listed decision
-is made on its current version."""
+"""reopens_for_author: a submitted paper is locked until a decision that
+reopens it is made on its current version."""
 from datetime import timedelta
 
 from app import db
 from app.forms.models import Form, FormResponse
-from app.forms.revision_lock import validate_lock_until_revision
+from app.forms.decision_options import option, validate_decision_options
 from app.forms.tests.test_paper_decisions import PaperDecisionTestCase
 
 
 class RevisionLockTest(PaperDecisionTestCase):
 
     def _lock(self, decisions=('ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'ACCEPTED')):
+        """Offer JAISD's four decisions, `decisions` reopening the paper."""
         form = db.session.query(Form).get(self.paper_form_id)
-        form.settings = dict(form.settings or {}, lock_until_revision=list(decisions))
+        form.settings = dict(form.settings or {}, decision_options=[
+            option(status, reopens_for_author=status in decisions)
+            for status in ('ACCEPTED', 'ACCEPT_W_REVISION', 'REJECT_W_ENCOURAGEMENT', 'REJECTED')])
         db.session.commit()
 
     def _decide_later(self, status):
@@ -89,11 +92,22 @@ class RevisionLockTest(PaperDecisionTestCase):
         self.assertTrue(data['responses'][0]['locked'])
 
     def test_validation(self):
-        self.assertIsNone(validate_lock_until_revision({}))
-        self.assertIsNone(validate_lock_until_revision({'lock_until_revision': []}))
-        self.assertIsNone(validate_lock_until_revision({'lock_until_revision': ['ACCEPT_W_REVISION']}))
-        self.assertIsNotNone(validate_lock_until_revision({'lock_until_revision': ['REVIEW']}))
-        self.assertIsNotNone(validate_lock_until_revision({'lock_until_revision': 'ACCEPTED'}))
+        def error(value):
+            return validate_decision_options({'decision_options': [
+                {'status': 'ACCEPT_W_REVISION', 'reopens_for_author': value}]})
+
+        self.assertIsNone(error(True))
+        self.assertIsNone(error(False))
+        self.assertIsNotNone(error('yes'))
+        self.assertIsNotNone(error(1))
+
+    def test_no_reopening_decision_means_no_lock(self):
+        self.seed_static_data()
+        self._lock(decisions=())
+        status, data = self._json('get', '/api/v1/forms/{}/responses'.format(self.paper_form_id),
+                                  self.author_headers)
+        self.assertEqual(status, 200, data)
+        self.assertFalse(data['responses'][0]['locked'])
 
     def test_an_unchanged_resubmission_locks_again(self):
         self.seed_static_data()
